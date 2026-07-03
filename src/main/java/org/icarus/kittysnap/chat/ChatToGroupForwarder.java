@@ -10,7 +10,7 @@ import org.icarus.kittysnap.KittySnap;
 import org.icarus.kittysnap.napcat.NapcatWebSocketClient;
 import org.icarus.kittysnap.config.ConfigurationManager;
 import org.icarus.kittysnap.config.KittySnapConfig;
-import org.icarus.kittysnap.utils.MessageBatcher;
+import org.icarus.kittysnap.napcat.MessageBatcher;
 
 import java.util.List;
 import java.util.Set;

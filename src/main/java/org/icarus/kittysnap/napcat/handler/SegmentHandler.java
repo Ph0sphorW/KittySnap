@@ -11,7 +11,6 @@ import org.icarus.kittysnap.napcat.handler.handlers.image.ImageHandler;
 import org.icarus.kittysnap.napcat.NapcatWebSocketClient;
 import org.icarus.kittysnap.napcat.onebot.*;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.icarus.kittysnap.utils.Escaper.escape;

@@ -5,7 +5,8 @@ package org.icarus.kittysnap.utils;
  */
 public record OriginalMessage(String senderName, String rawMessage) {
     /**
-     * 用于展示的摘要文本，maxLen 为最大长度
+     * 用于展示的摘要文本 <p>
+     * maxLen 为最大长度
      */
     public String summary(int maxLen) {
         if (rawMessage == null || rawMessage.isEmpty()) return "";

@@ -36,9 +36,9 @@ class WebsocketListener implements WebSocket.Listener {
     @Override
     public void onOpen(WebSocket ws) {
         cfg.logFine("websocket.opened");
-        // 确保 executor 可用（安全网：万一 doConnect 时的 executor 后续被关闭）
+        // 确保 executor 可用
         client.ensureExecutor();
-        // ★ 关键：请求接收帧数据
+        // 请求接收帧数据
         ws.request(1);
         plugin.getLogger().fine("[WS-LISTENER] onOpen: WebSocket 连接已打开，已请求第一帧数据");
     }
@@ -80,7 +80,7 @@ class WebsocketListener implements WebSocket.Listener {
     @Override
     public void onError(WebSocket ws, Throwable error) {
         client.connected = false;
-        // 清理 pending API 调用，避免 future 永不过期
+        // 清理 pending 调用
         for (var entry : pendingApiCalls.entrySet()) {
             entry.getValue().completeExceptionally(error);
         }

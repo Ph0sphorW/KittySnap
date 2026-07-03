@@ -1,4 +1,4 @@
-package org.icarus.kittysnap.utils;
+package org.icarus.kittysnap.napcat;
 
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -13,11 +13,10 @@ import java.util.function.Consumer;
 /**
  * 消息批处理器
  * <p>
- * 行为：
  * <ul>
  *   <li>首条消息入队时启动计时器</li>
- *   <li>队列达到 {@code maxBatchSize} 条时立即刷出</li>
- *   <li>计时器到期时自动刷出</li>
+ *   <li>队列达到 {@code maxBatchSize} 条时立即推送</li>
+ *   <li>计时器到期时自动推送</li>
  *   <li>刷出后重置计时器</li>
  * </ul>
  */
@@ -35,7 +34,7 @@ public class MessageBatcher implements AutoCloseable {
      * @param plugin          用于调度
      * @param maxBatchSize    批次最大条数
      * @param maxIntervalSec  批次最大等待时间
-     * @param flushHandler    刷出回调，接收一批消息
+     * @param flushHandler    刷出回调
      */
     public MessageBatcher(JavaPlugin plugin, int maxBatchSize, int maxIntervalSec,
                           Consumer<List<String>> flushHandler) {

@@ -5,7 +5,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * QQ 表情 ID → 名称映射（枚举，由 koishi QFace index.json 自动生成）
+ * QQ 表情 ID 名称映射，可能不完全正确
  */
 public enum QQFaceMapper {
 
@@ -49,7 +49,6 @@ public enum QQFaceMapper {
     SPIT(19, "吐"),
     // 20 → 偷笑
     SNICKER(20, "偷笑"),
-
     // 21 → 可爱
     CUTE(21, "可爱"),
     // 22 → 白眼
@@ -90,7 +89,6 @@ public enum QQFaceMapper {
     GOODBYE(39, "再见"),
     // 41 → 发抖
     SHIVER(41, "发抖"),
-
     // 42 → 爱情
     LOVE(42, "爱情"),
     // 43 → 跳跳
@@ -131,7 +129,6 @@ public enum QQFaceMapper {
     VICTORY(79, "胜利"),
     // 85 → 飞吻
     BLOW_KISS(85, "飞吻"),
-
     // 86 → 怄火
     VEXED(86, "怄火"),
     // 89 → 西瓜
@@ -172,7 +169,6 @@ public enum QQFaceMapper {
     KITCHEN_KNIFE(112, "菜刀"),
     // 114 → 篮球
     BASKETBALL(114, "篮球"),
-
     // 116 → 示爱
     SHOW_LOVE(116, "示爱"),
     // 118 → 抱拳
@@ -213,7 +209,6 @@ public enum QQFaceMapper {
     TEARFUL(173, "泪奔"),
     // 174 → 无奈
     HELPLESS(174, "无奈"),
-
     // 175 → 卖萌
     CUTE_BEHAVIOR(175, "卖萌"),
     // 176 → 小纠结
@@ -254,7 +249,6 @@ public enum QQFaceMapper {
     EAT(204, "吃"),
     // 206 → 害怕
     AFRAID(206, "害怕"),
-
     // 210 → 飙泪
     TEARS_STREAM(210, "飙泪"),
     // 211 → 我不看
@@ -295,7 +289,6 @@ public enum QQFaceMapper {
     HUMPH(231, "哼"),
     // 232 → 佛系
     ZEN(232, "佛系"),
-
     // 233 → 掐一掐
     PINCH(233, "掐一掐"),
     // 235 → 颤抖
@@ -336,7 +329,6 @@ public enum QQFaceMapper {
     MELON_EATING(271, "吃瓜"),
     // 272 → 呵呵哒
     HEHE(272, "呵呵哒"),
-
     // 273 → 我酸了
     SOUR(273, "我酸了"),
     // 277 → 汪汪
@@ -377,7 +369,6 @@ public enum QQFaceMapper {
     GOLD_INGOT(298, "元宝"),
     // 299 → 牛啊
     COW(299, "牛啊"),
-
     // 300 → 胖三斤
     FAT_THREE_JIN(300, "胖三斤"),
     // 301 → 好闪
@@ -418,7 +409,6 @@ public enum QQFaceMapper {
     FURIOUS(326, "生气"),
     // 332 → 举牌牌
     SIGN_HOLDING(332, "举牌牌"),
-
     // 333 → 烟花
     FIREWORKS(333, "烟花"),
     // 334 → 虎虎生威
@@ -459,7 +449,6 @@ public enum QQFaceMapper {
     PLEASE_BEG(353, "拜托"),
     // 354 → 尊嘟假嘟
     REALLY(354, "尊嘟假嘟"),
-
     // 355 → 耶
     YEAH(355, "耶"),
     // 356 → 666
@@ -500,7 +489,6 @@ public enum QQFaceMapper {
     BUSY(373, "忙"),
     // 374 → 波波流泪
     BOBO_CRYING(374, "波波流泪"),
-
     // 375 → 超级鼓掌
     SUPER_APPLAUD(375, "超级鼓掌"),
     // 376 → 跺脚
@@ -541,7 +529,6 @@ public enum QQFaceMapper {
     NEW_YEAR_MID_DRAGON(393, "新年中龙"),
     // 394 → 新年大龙
     NEW_YEAR_BIG_DRAGON(394, "新年大龙"),
-
     // 395 → 略略略
     LOLOLO(395, "略略略"),
     // 396 → 狼狗
@@ -582,7 +569,6 @@ public enum QQFaceMapper {
     SHAKE_IT(413, "摇起来"),
     // 415 → 划龙舟
     DRAGON_BOAT_PADDLE(415, "划龙舟"),
-
     // 416 → 中龙舟
     DRAGON_BOAT_MID(416, "中龙舟"),
     // 417 → 大龙舟

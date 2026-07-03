@@ -12,7 +12,7 @@ import org.icarus.kittysnap.napcat.onebot.OB11Message;
 import java.util.List;
 
 /**
- *
+ * 转发消息预览
  */
 public class ForwardHandler {
     public static String handleForward(OB11MessageForward forwardedMessage,
@@ -28,7 +28,7 @@ public class ForwardHandler {
         JSONArray msgs = forwardedMessage.getMessages();
         if (msgs == null || msgs.isEmpty()) return messages.getSegment().getForwardText();
 
-        // 构建 hover 预览：发送者昵称: 内容摘要（每行一条）
+        // 构建 hover
         StringBuilder preview = new StringBuilder();
         int limit = Math.min(msgs.size(), previewLines);
         for (int i = 0; i < limit; i++) {
@@ -54,7 +54,7 @@ public class ForwardHandler {
     }
 
     /**
-     * 将 OB11 segment 数组渲染为一行摘要文本
+     * 将 OB11 segment 渲染为一行文本
      */
     private static String renderContent(JSONArray content, long groupId, SegmentHandler handler) {
         if (content == null || content.isEmpty()) return "";

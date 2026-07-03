@@ -5,7 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.annotation.JSONField;
 import lombok.Getter;
 import lombok.Setter;
-import org.jspecify.annotations.NonNull;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -88,7 +88,7 @@ public class OB11Message {
         this.segments = Collections.emptyList();
     }
 
-    public static @NonNull List<OB11Segment> getOB11Segments(JSONArray arr) {
+    public static @NotNull List<OB11Segment> getOB11Segments(JSONArray arr) {
         List<OB11Segment> list = new ArrayList<>(arr.size());
         for (int i = 0; i < arr.size(); i++) {
             JSONObject segObj = arr.getJSONObject(i);

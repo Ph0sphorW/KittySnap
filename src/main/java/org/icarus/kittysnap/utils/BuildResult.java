@@ -1,7 +1,7 @@
 package org.icarus.kittysnap.utils;
 
 import net.kyori.adventure.text.Component;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.List;

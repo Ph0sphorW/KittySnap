@@ -3,7 +3,7 @@ package org.icarus.kittysnap.utils.listeners;
 import net.kyori.adventure.text.Component;
 import org.icarus.kittysnap.KittySnap;
 import org.icarus.kittysnap.napcat.onebot.OB11Message;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 

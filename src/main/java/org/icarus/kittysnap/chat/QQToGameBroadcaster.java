@@ -6,7 +6,7 @@ import org.bukkit.entity.Player;
 import org.icarus.kittysnap.utils.listeners.IGroupMessageListener;
 import org.icarus.kittysnap.napcat.onebot.OB11Message;
 import org.icarus.kittysnap.config.ConfigurationManager;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -65,7 +65,7 @@ public class QQToGameBroadcaster implements IGroupMessageListener {
         // 广播基本消息
         Component baseComponent = cfg.safeDeserialize(formatted);
 
-        // 如果有可点击组件（如图片预览），追加到消息末尾
+        // 如果有可点击组件追加到消息末尾
         if (clickComponents != null && !clickComponents.isEmpty()) {
             Component full = baseComponent;
             for (Component cc : clickComponents) {

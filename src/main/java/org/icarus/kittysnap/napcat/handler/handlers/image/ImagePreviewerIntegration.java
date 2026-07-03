@@ -10,9 +10,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.Collection;
 
 /**
- * ImagePreviewer 插件集成 — 通过反射调用其 API，无需编译期依赖。
- * <p>
- * 若服务器未安装 ImagePreviewer，所有方法安全地返回无操作。
+ * 通过反射调用
  */
 public class ImagePreviewerIntegration {
 
@@ -27,7 +25,7 @@ public class ImagePreviewerIntegration {
     }
 
     /**
-     * 异步加载图片 URL 并自动为所有指定玩家显示预览
+     * 异步加载图片 URL 并为所有玩家展示预览
      * 默认 128 * 128，可能压糊
      */
     public static void previewForPlayers(String url, Collection<? extends Player> players) {
@@ -43,6 +41,7 @@ public class ImagePreviewerIntegration {
 
     /**
      * 为单个玩家异步加载图片 URL 并显示预览
+     * 默认 128 * 128，可能压糊
      */
     public static void previewForPlayer(String url, Player player) {
         if (!available || url == null || url.isEmpty() || player == null) return;
