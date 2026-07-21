@@ -33,7 +33,7 @@ public class ConfigurationManager {
     private MessagesConfig messages;
 
     /**
-     * 扁平化消息映射: "section.field" → 模板字符串
+     * 扁平化消息映射
      */
     private final Map<String, String> messageMap = new HashMap<>();
 
@@ -60,7 +60,7 @@ public class ConfigurationManager {
     }
 
     /**
-     * 递归扫描 MessagesConfig 嵌套结构，构建扁平键→值映射
+     * 递归扫描 MessagesConfig 嵌套结构
      */
     private void rebuildMessageMap() {
         messageMap.clear();
@@ -84,9 +84,6 @@ public class ConfigurationManager {
         }
     }
 
-    /**
-     * camelCase → kebab-case
-     */
     private static String toKebab(String camel) {
         StringBuilder sb = new StringBuilder();
         for (char c : camel.toCharArray()) {
@@ -103,8 +100,6 @@ public class ConfigurationManager {
     public void saveConfig() {
         YamlConfigurations.save(configPath, KittySnapConfig.class, config, properties);
     }
-
-    // -------------------- 玩家消息 --------------------
 
     /**
      * 获取格式化为 Component 的消息
@@ -127,8 +122,6 @@ public class ConfigurationManager {
         Component prefixComp = safeDeserialize(rawPrefix);
         return prefixComp.append(Component.text(" ")).append(component(key, args));
     }
-
-    // -------------------- 控制台日志 --------------------
 
     /**
      * 获取原始消息文本
@@ -165,8 +158,7 @@ public class ConfigurationManager {
     }
 
     /**
-     * 转义 args 中所有 String 的 MiniMessage 标签，防止用户输入内容被 MiniMessage 误解析为颜色标签。 <p>
-     * 例如，< 将被转义为 \<
+     * 转义 args 中所有 String 的 MiniMessage 标签
      */
     private Object[] escapeArgs(Object... args) {
         if (args == null || args.length == 0) return args;
@@ -180,8 +172,6 @@ public class ConfigurationManager {
         }
         return escaped;
     }
-
-    // -------------------- 日志方法 --------------------
 
     public void logInfo(String key, Object... args) {
         plugin.getLogger().info(raw(key, args));
@@ -207,10 +197,8 @@ public class ConfigurationManager {
         plugin.getLogger().log(Level.SEVERE, raw(key, args), t);
     }
 
-    // -------------------- 内部 --------------------
-
     /**
-     * 从扁平消息映射中查找键
+     * 从消息映射中查找键
      */
     private String resolveMessage(String key) {
         String template = messageMap.get(key);
@@ -286,10 +274,8 @@ public class ConfigurationManager {
         return Math.max(32, config.getMisc().getNicknameTruncateLength());
     }
 
-    // -------------------- 日志格式快捷方法 --------------------
-
     /**
-     * 获取日志消息格式的文本，使用 MessagesConfig 的 logGroupMsgFormat 键。
+     * 获取日志消息格式的文本
      */
     public String logGroupMsgFormat(long groupId, long userId, String content) {
         return String.format(getMessages().getInternal().getLogGroupMsgFormat(), groupId, userId, content);

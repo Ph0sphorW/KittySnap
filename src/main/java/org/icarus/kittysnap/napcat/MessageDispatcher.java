@@ -45,12 +45,14 @@ public class MessageDispatcher {
             JSONObject root = JSON.parseObject(json);
             debug("debug.msg-received", json);
 
-            if (!"message".equals(root.getString("post_type"))
-                    || !"group".equals(root.getString("message_type"))) {
-                debug("debug.msg-ignored", root.getString("post_type"));
+            String postType = root.getString("post_type");
+            if (!"group".equals(root.getString("message_type"))
+                    || !("message".equals(postType) || "message_sent".equals(postType))) {
+                debug("debug.msg-ignored", postType);
                 return;
             }
 
+            boolean isSelfSent = "message_sent".equals(postType);
             long groupId = root.getLongValue("group_id");
             if (groupId == 0) return;
 
@@ -58,6 +60,19 @@ public class MessageDispatcher {
             napMsg.parseMessageSegments(root);
 
             cfg.logFine("dispatch.received", groupId, napMsg.getSenderId(), napMsg.getSegments().toString());
+
+            // 自身发出的消息：转义后仅入库，不广播到游戏内
+            if (isSelfSent) {
+                if (databaseManager != null) {
+                    BuildResult result = segmentHandler.buildDisplay(napMsg.getSegments(), groupId, databaseManager);
+                    String displayContent = result.displayContent();
+                    String nick = napMsg.getSender() != null ? napMsg.getSender().getDisplayName() : "";
+                    databaseManager.insertGroupMessage(groupId, napMsg.getSenderId(), nick, displayContent,
+                            napMsg.getMessageId(), napMsg.getMessageSeq(), napMsg.getTime());
+                    cfg.logFine("dispatch.self-saved", groupId, napMsg.getMessageId());
+                }
+                return;
+            }
 
             BuildResult result = segmentHandler.buildDisplay(napMsg.getSegments(), groupId, databaseManager);
             String displayContent = result.displayContent();
@@ -88,9 +103,7 @@ public class MessageDispatcher {
 
             // 仅监听群存储原始消息（供回复引用）
             if (handled && databaseManager != null) {
-                String nick = napMsg.getSender() != null ? napMsg.getSender().getDisplayName() : "";
-                String raw = napMsg.getRawMessage() != null ? napMsg.getRawMessage() : "";
-                databaseManager.insertGroupMessage(groupId, napMsg.getSenderId(), nick, raw, napMsg.getMessageId(), napMsg.getMessageSeq(), napMsg.getTime());
+                saveMessage(groupId, napMsg);
             }
 
             if (!handled) {
@@ -102,5 +115,12 @@ public class MessageDispatcher {
         } catch (Exception e) {
             plugin.getLogger().log(Level.WARNING, cfg.raw("dispatch.parse-error"), e);
         }
+    }
+
+    private void saveMessage(long groupId, OB11Message napMsg) {
+        String nick = napMsg.getSender() != null ? napMsg.getSender().getDisplayName() : "";
+        String raw = napMsg.getRawMessage() != null ? napMsg.getRawMessage() : "";
+        databaseManager.insertGroupMessage(groupId, napMsg.getSenderId(), nick, raw,
+                napMsg.getMessageId(), napMsg.getMessageSeq(), napMsg.getTime());
     }
 }

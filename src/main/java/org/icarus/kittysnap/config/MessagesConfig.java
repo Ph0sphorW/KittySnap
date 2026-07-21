@@ -4,9 +4,7 @@ import de.exlll.configlib.Configuration;
 import lombok.Getter;
 
 /**
- * KittySnap 语言消息配置 — 由 ConfigLib 自动映射 {@code messages.yml}。
- * <p>
- * 嵌套 {@code @Configuration} 类按板块组织，写入 YAML 后自动产生分层缩进。
+ * KittySnap 语言消息配置
  */
 @Configuration
 @Getter
@@ -184,6 +182,7 @@ public final class MessagesConfig {
         public String broadcasted = "<#CCFFFF>[QQ→GAME] QQ消息已成功广播到游戏内: group=%d user=%s";
         public String listenerError = "<#FF9999>[QQ→GAME] 广播器执行异常。";
         public String notMonitored = "<#CCFFFF>[MSG-DISPATCH] 群 %d 不在监听列表中，已忽略。";
+        public String selfSaved = "<#CCFFFF>[MSG-DISPATCH] 自身消息已入库: group=%d message_id=%d";
         public String parseError = "<#FF9999>解析 Napcat 消息时出错。";
     }
 
