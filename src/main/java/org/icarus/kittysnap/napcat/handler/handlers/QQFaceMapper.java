@@ -642,7 +642,9 @@ public enum QQFaceMapper {
     // 469 → 坚毅
     PERSEVERANCE(469, "坚毅"),
     // 470 → 马
-    HORSE(470, "马");
+    HORSE(470, "马"),
+    // 480 → 马
+    SMELLY(480, "散味");
 
     private static final Map<Long, String> NAME_MAP = Stream.of(values())
             .collect(Collectors.toUnmodifiableMap(f -> f.id, f -> f.name));
