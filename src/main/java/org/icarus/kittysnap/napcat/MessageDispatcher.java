@@ -1,126 +1,100 @@
 package org.icarus.kittysnap.napcat;
 
-import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.Setter;
-import org.bukkit.plugin.java.JavaPlugin;
+import net.kyori.adventure.text.Component;
+import org.icarus.kittysnap.bridge.GroupRegistry;
 import org.icarus.kittysnap.config.ConfigurationManager;
 import org.icarus.kittysnap.database.DatabaseManager;
-import org.icarus.kittysnap.utils.BuildResult;
-import org.icarus.kittysnap.napcat.handler.SegmentHandler;
+import org.icarus.kittysnap.message.MessageRenderer;
 import org.icarus.kittysnap.napcat.onebot.OB11Message;
-import org.icarus.kittysnap.utils.GroupEntry;
+import org.icarus.kittysnap.napcat.onebot.OB11MessageAt;
 
-import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
-import java.util.logging.Level;
+import java.util.function.BiFunction;
 
-public class MessageDispatcher {
+import static org.icarus.kittysnap.message.Placeholders.of;
 
-    private final JavaPlugin plugin;
+public final class MessageDispatcher {
     private final ConfigurationManager cfg;
-    private final CopyOnWriteArraySet<GroupEntry> groupListeners;
+    private final GroupRegistry groups;
+    private final DatabaseManager database;
+    private final BiFunction<Long, Long, CompletableFuture<String>> lookup;
+    private final BiConsumer<OB11Message, Component> broadcast;
     @Setter
-    private DatabaseManager databaseManager;
-    @Setter
-    private SegmentHandler segmentHandler;
-    private BiConsumer<String, Object[]> debugConsumer;
+    private volatile BiConsumer<String, Map<String, Object>> debugConsumer;
 
-    MessageDispatcher(JavaPlugin plugin, ConfigurationManager cfg, CopyOnWriteArraySet<GroupEntry> groupListeners) {
-        this.plugin = plugin;
+    public MessageDispatcher(ConfigurationManager cfg, GroupRegistry groups, DatabaseManager database,
+                             BiFunction<Long, Long, CompletableFuture<String>> lookup,
+                             BiConsumer<OB11Message, Component> broadcast) {
         this.cfg = cfg;
-        this.groupListeners = groupListeners;
+        this.groups = groups;
+        this.database = database;
+        this.lookup = lookup;
+        this.broadcast = broadcast;
     }
 
-    void setDebugConsumer(BiConsumer<String, Object[]> c) {
-        this.debugConsumer = c;
+    private void debug(String key, Map<String, Object> placeholders) {
+        var consumer = debugConsumer;
+        if (consumer != null) consumer.accept(key, placeholders);
     }
 
-    private void debug(String key, Object... args) {
-        if (debugConsumer != null) debugConsumer.accept(key, args);
-    }
-
-    void dispatch(String json) {
+    public void dispatch(JSONObject event, String raw) {
         try {
-            JSONObject root = JSON.parseObject(json);
-            debug("debug.msg-received", json);
-
-            String postType = root.getString("post_type");
-            if (!"group".equals(root.getString("message_type"))
-                    || !("message".equals(postType) || "message_sent".equals(postType))) {
-                debug("debug.msg-ignored", postType);
+            debug("debug.msg-received", of("json", raw));
+            String type = event.getString("post_type");
+            boolean self = "message_sent".equals(type);
+            if (!"group".equals(event.getString("message_type")) || !(self || "message".equals(type))) {
+                debug("debug.msg-ignored", of("type", type));
                 return;
             }
-
-            boolean isSelfSent = "message_sent".equals(postType);
-            long groupId = root.getLongValue("group_id");
+            long groupId = event.getLongValue("group_id");
             if (groupId == 0) return;
-
-            OB11Message napMsg = JSON.parseObject(json, OB11Message.class);
-            napMsg.parseMessageSegments(root);
-
-            cfg.logFine("dispatch.received", groupId, napMsg.getSenderId(), napMsg.getSegments().toString());
-
-            // 自身发出的消息：转义后仅入库，不广播到游戏内
-            if (isSelfSent) {
-                if (databaseManager != null) {
-                    BuildResult result = segmentHandler.buildDisplay(napMsg.getSegments(), groupId, databaseManager);
-                    String displayContent = result.displayContent();
-                    String nick = napMsg.getSender() != null ? napMsg.getSender().getDisplayName() : "";
-                    databaseManager.insertGroupMessage(groupId, napMsg.getSenderId(), nick, displayContent,
-                            napMsg.getMessageId(), napMsg.getMessageSeq(), napMsg.getTime());
-                    cfg.logFine("dispatch.self-saved", groupId, napMsg.getMessageId());
-                }
+            if (!self && !groups.groups().contains(groupId)) {
+                cfg.log().fine("dispatch.not-monitored", of("group_id", groupId));
+                debug("debug.group-not-monitored", of("group_id", groupId));
                 return;
             }
 
-            BuildResult result = segmentHandler.buildDisplay(napMsg.getSegments(), groupId, databaseManager);
-            String displayContent = result.displayContent();
-            java.util.List<net.kyori.adventure.text.Component> clickComps = result.hasClickComponents()
-                    ? result.clickComponents() : null;
+            OB11Message message = event.toJavaObject(OB11Message.class);
+            message.parseMessageSegments(event);
+            cfg.log().fine("dispatch.received", of("group_id", groupId,
+                    "user_id", message.getSenderId(), "segments", message.getSegments()));
 
-            // 下发
-            boolean handled = false;
-            for (GroupEntry entry : groupListeners) {
-                if (entry.groupId() != groupId) continue;
-                handled = true;
-                long userId = napMsg.getSenderId();
-                String nickname = napMsg.getSender() != null ? napMsg.getSender().getDisplayName() : String.valueOf(userId);
-
-                cfg.logFine("dispatch.dispatching", groupId, userId, displayContent);
-                debug("debug.msg-dispatched", groupId, userId, displayContent);
-
-                org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
-                    try {
-                        entry.listener().onGroupMessage(napMsg, groupId, userId, displayContent, clickComps);
-                        cfg.logFine("dispatch.broadcasted", groupId, nickname);
-                    } catch (Exception e) {
-                        cfg.logWarning("dispatch.listener-error");
-                        plugin.getLogger().log(Level.WARNING, "", e);
-                    }
-                });
+            Component content = render(message);
+            String plain = cfg.formatter().plainText(content);
+            if (!self) {
+                var details = of("group_id", groupId, "user_id", message.getSenderId(), "content", plain);
+                cfg.log().fine("dispatch.dispatching", details);
+                debug("debug.msg-dispatched", details);
+                broadcast.accept(message, content);
             }
-
-            // 仅监听群存储原始消息（供回复引用）
-            if (handled && databaseManager != null) {
-                saveMessage(groupId, napMsg);
+            String nick = message.getSender() == null ? "" : message.getSender().getDisplayName();
+            String original = message.getRawMessage() == null ? "" : message.getRawMessage();
+            boolean saved = database.insertGroupMessage(groupId, message.getSenderId(), nick, self ? plain : original,
+                    message.getMessageId(), message.getMessageSeq(), message.getTime());
+            if (self && saved) {
+                cfg.log().fine("dispatch.self-saved", of("group_id", groupId, "message_id", message.getMessageId()));
             }
-
-            if (!handled) {
-                cfg.logFine("dispatch.not-monitored", groupId);
-                cfg.logFine("group.unhandled-msg", groupId);
-                debug("debug.group-not-monitored", groupId);
-            }
-
-        } catch (Exception e) {
-            plugin.getLogger().log(Level.WARNING, cfg.raw("dispatch.parse-error"), e);
+        } catch (Exception error) {
+            cfg.log().warning("dispatch.parse-error", error, Map.of());
         }
     }
 
-    private void saveMessage(long groupId, OB11Message napMsg) {
-        String nick = napMsg.getSender() != null ? napMsg.getSender().getDisplayName() : "";
-        String raw = napMsg.getRawMessage() != null ? napMsg.getRawMessage() : "";
-        databaseManager.insertGroupMessage(groupId, napMsg.getSenderId(), nick, raw,
-                napMsg.getMessageId(), napMsg.getMessageSeq(), napMsg.getTime());
+    private Component render(OB11Message message) {
+        long group = message.getGroupId();
+        var names = new HashMap<Long, CompletableFuture<String>>();
+        for (var segment : message.getSegments()) {
+            if (segment instanceof OB11MessageAt at && at.getTargetUserId() > 0) {
+                names.computeIfAbsent(at.getTargetUserId(), id -> lookup.apply(group, id));
+            }
+        }
+        var renderer = new MessageRenderer(cfg.formatter(), cfg.getConfig().getChatForward(),
+                id -> names.computeIfAbsent(id, key -> lookup.apply(group, key)).join(),
+                id -> database.queryOriginalMessage(group, id));
+        return renderer.render(message);
     }
 }

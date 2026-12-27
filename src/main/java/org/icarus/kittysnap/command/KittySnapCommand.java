@@ -1,41 +1,30 @@
 package org.icarus.kittysnap.command;
 
-import org.bukkit.command.Command;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabExecutor;
-import org.bukkit.util.StringUtil;
-import org.icarus.kittysnap.utils.listeners.LoggingGroupListener;
-import org.jetbrains.annotations.NotNull;
 import org.icarus.kittysnap.KittySnap;
 import org.icarus.kittysnap.config.ConfigurationManager;
+import org.incendo.cloud.CommandManager;
+import org.incendo.cloud.context.CommandContext;
+import org.incendo.cloud.exception.ArgumentParseException;
+import org.incendo.cloud.exception.InvalidSyntaxException;
+import org.incendo.cloud.exception.NoPermissionException;
+import org.incendo.cloud.exception.NoSuchCommandException;
+import org.incendo.cloud.execution.ExecutionCoordinator;
+import org.incendo.cloud.paper.PaperCommandManager;
+import org.incendo.cloud.parser.standard.LongParser;
+import org.incendo.cloud.suggestion.SuggestionProvider;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
-/**
- * 子命令:
- * <ul>
- *   <li>addgroup &lt;群号&gt;     — 添加监听群聊</li>
- *   <li>delgroup &lt;群号&gt;     — 删除监听群聊</li>
- *   <li>reconnect                — 重连 Napcat</li>
- *   <li>send &lt;群号&gt; &lt;消息&gt; — 向监听群发送消息</li>
- *   <li>debug                    — 切换调试模式</li>
- * </ul>
- */
-public class KittySnapCommand implements TabExecutor {
+import static org.icarus.kittysnap.message.Placeholders.of;
+import static org.incendo.cloud.parser.standard.LongParser.longParser;
+import static org.incendo.cloud.parser.standard.StringParser.greedyStringParser;
 
-    private static final List<String> SUBCOMMANDS = Arrays.asList(
-            "addgroup", "delgroup", "reconnect", "send", "debug", "reload"
-    );
-
-    private static final List<String> SUBCOMMAND_DESC_KEYS = Arrays.asList(
-            "command.addgroup-desc", "command.delgroup-desc", "command.reconnect-desc",
-            "command.send-desc", "command.debug-desc", "command.reload-desc"
-    );
+@SuppressWarnings("UnstableApiUsage")
+public final class KittySnapCommand {
+    private static final List<String> SUBCOMMANDS = List.of(
+            "addgroup", "delgroup", "reconnect", "send", "debug", "reload");
 
     private final KittySnap plugin;
     private final ConfigurationManager cfg;
@@ -45,198 +34,113 @@ public class KittySnapCommand implements TabExecutor {
         this.cfg = cfg;
     }
 
-    @Override
-    public boolean onCommand(CommandSender sender,
-                             @NotNull Command command,
-                             @NotNull String label,
-                             String @NotNull [] args) {
-        if (!sender.hasPermission("kittysnap.admin")) {
-            sender.sendMessage(cfg.prefixed("command.no-permission"));
-            return true;
-        }
+    public void register() {
+        register(PaperCommandManager.builder()
+                .executionCoordinator(ExecutionCoordinator.simpleCoordinator())
+                .buildOnEnable(plugin));
+    }
 
-        if (args.length == 0) {
-            sendHelp(sender, label);
-            return true;
-        }
+    void register(CommandManager<CommandSourceStack> manager) {
+        var root = manager.commandBuilder("kittysnap", "ks", "bot").permission("kittysnap.admin");
+        SuggestionProvider<CommandSourceStack> groups = SuggestionProvider.blockingStrings((ctx, input) ->
+                plugin.getGroupRegistry().groups().stream()
+                        .map(String::valueOf)
+                        .filter(id -> id.startsWith(input.remainingInput()))
+                        .sorted()
+                        .toList());
 
-        String sub = args[0].toLowerCase();
-        return switch (sub) {
-            case "addgroup" -> handleAddGroup(sender, args);
-            case "delgroup" -> handleDelGroup(sender, args);
-            case "reconnect" -> handleReconnect(sender);
-            case "send" -> handleSend(sender, args);
-            case "debug" -> handleDebug(sender);
-            case "reload" -> handleReload(sender);
-            default -> {
-                sender.sendMessage(cfg.prefixed("command.unknown-subcommand", sub));
-                sendHelp(sender, label);
-                yield true;
+        manager.command(root.handler(this::help));
+        manager.command(root.literal("addgroup")
+                .required("group_id", longParser(1L))
+                .handler(ctx -> {
+                    long id = ctx.get("group_id");
+                    boolean added = plugin.getGroupRegistry().add(id);
+                    reply(ctx, added ? "command.addgroup-done" : "internal.addgroup-already-exists", id);
+                }));
+        manager.command(root.literal("delgroup")
+                .required("group_id", longParser(1L), groups)
+                .handler(ctx -> {
+                    long id = ctx.get("group_id");
+                    boolean removed = plugin.getGroupRegistry().remove(id);
+                    reply(ctx, removed ? "command.delgroup-done" : "command.delgroup-not-found", id);
+                }));
+        manager.command(root.literal("send")
+                .required("group_id", longParser(1L), groups)
+                .required("text", greedyStringParser())
+                .handler(this::send));
+        manager.command(root.literal("reconnect").handler(ctx -> {
+            sender(ctx).sendMessage(cfg.formatter().prefixed("command.reconnect-done"));
+            plugin.getNapcatClient().reconnect();
+        }));
+        manager.command(root.literal("debug").handler(ctx -> {
+            boolean enabled = !plugin.isDebugMode();
+            plugin.setDebugMode(enabled);
+            sender(ctx).sendMessage(cfg.formatter().prefixed(
+                    enabled ? "command.debug-toggled-on" : "command.debug-toggled-off"));
+        }));
+        manager.command(root.literal("reload").handler(ctx -> {
+            boolean ready = plugin.reload();
+            sender(ctx).sendMessage(cfg.formatter().prefixed(
+                    ready ? "command.reload-done" : "database.pool-init-failed"));
+        }));
+        registerErrors(manager);
+    }
+
+    private void send(CommandContext<CommandSourceStack> ctx) {
+        long id = ctx.get("group_id");
+        if (!plugin.getGroupRegistry().groups().contains(id)) {
+            reply(ctx, "command.send-not-monitored", id);
+            return;
+        }
+        plugin.getNapcatClient().sendGroupMessage(id, ctx.get("text"));
+        reply(ctx, "command.send-done", id);
+    }
+
+    private void reply(CommandContext<CommandSourceStack> ctx, String key, long groupId) {
+        sender(ctx).sendMessage(cfg.formatter().prefixed(key, of("group_id", groupId)));
+    }
+
+    private void help(CommandContext<CommandSourceStack> ctx) {
+        var sender = sender(ctx);
+        var fmt = cfg.formatter();
+        String label = ctx.rawInput().peekString();
+        sender.sendMessage(fmt.prefixed("command.usage-header"));
+        for (String sub : SUBCOMMANDS) {
+            sender.sendMessage(fmt.prefixed("command.usage-line", of("label", label, "subcommand", sub,
+                    "description", fmt.raw("command." + sub + "-desc"))));
+        }
+        sender.sendMessage(fmt.prefixed("command.usage-footer"));
+    }
+
+    private void registerErrors(CommandManager<CommandSourceStack> manager) {
+        var errors = manager.exceptionController();
+        errors.registerHandler(NoPermissionException.class, error ->
+                sender(error.context()).sendMessage(cfg.formatter().prefixed("command.no-permission")));
+        errors.registerHandler(NoSuchCommandException.class, error -> {
+            sender(error.context()).sendMessage(cfg.formatter().prefixed("command.unknown-subcommand",
+                    of("subcommand", error.exception().suppliedCommand())));
+            help(error.context());
+        });
+        errors.registerHandler(InvalidSyntaxException.class, error -> {
+            var chain = error.exception().currentChain();
+            String sub = chain.size() > 1 ? chain.get(1).name() : "";
+            switch (sub) {
+                case "addgroup", "delgroup", "send" ->
+                        sender(error.context()).sendMessage(cfg.formatter().prefixed("command." + sub + "-usage"));
+                default -> help(error.context());
             }
-        };
+        });
+        errors.registerHandler(ArgumentParseException.class, error -> {
+            if (error.exception().getCause() instanceof LongParser.LongParseException invalid) {
+                sender(error.context()).sendMessage(cfg.formatter().prefixed("internal.invalid-group-id",
+                        of("input", invalid.input())));
+            } else {
+                help(error.context());
+            }
+        });
     }
 
-    // -------------------- 子命令处理 --------------------
-
-    @SuppressWarnings("SameReturnValue")
-    private boolean handleAddGroup(CommandSender sender, String[] args) {
-        if (args.length < 2) {
-            sender.sendMessage(cfg.prefixed("command.addgroup-usage"));
-            return true;
-        }
-        long groupId = parseGroupId(args[1], sender);
-        if (groupId <= 0) return true;
-
-        // 保存到配置文件，已存在就跳出
-        boolean added = cfg.addListenGroup(groupId);
-        if (!added) {
-            sender.sendMessage(cfg.prefixed("internal.addgroup-already-exists", groupId));
-            return true;
-        }
-
-        // 注册监听
-        plugin.getNapcatClient().addGroup(groupId, new LoggingGroupListener(plugin));
-
-        // 调一次 reload，防止配置不更新
-        plugin.reload();
-        sender.sendMessage(cfg.prefixed("command.addgroup-done", groupId));
-        return true;
+    private static CommandSender sender(CommandContext<CommandSourceStack> ctx) {
+        return ctx.sender().getSender();
     }
-
-    @SuppressWarnings("SameReturnValue")
-    private boolean handleDelGroup(CommandSender sender, String[] args) {
-        if (args.length < 2) {
-            sender.sendMessage(cfg.prefixed("command.delgroup-usage"));
-            return true;
-        }
-        long groupId = parseGroupId(args[1], sender);
-        if (groupId <= 0) return true;
-
-        // 从配置文件移除
-        boolean removed = cfg.removeListenGroup(groupId);
-        if (!removed) {
-            sender.sendMessage(cfg.prefixed("command.delgroup-not-found", groupId));
-            return true;
-        }
-
-        // 从运行时移除
-        plugin.getNapcatClient().removeGroup(groupId);
-
-        // 调一次 reload，防止配置不更新
-        plugin.reload();
-        sender.sendMessage(cfg.prefixed("command.delgroup-done", groupId));
-        return true;
-    }
-
-    private boolean handleReconnect(CommandSender sender) {
-        sender.sendMessage(cfg.prefixed("command.reconnect-done"));
-        plugin.getNapcatClient().reconnect();
-        return true;
-    }
-
-    @SuppressWarnings("SameReturnValue")
-    private boolean handleSend(CommandSender sender, String[] args) {
-        if (args.length < 3) {
-            sender.sendMessage(cfg.prefixed("command.send-usage"));
-            return true;
-        }
-
-        long groupId = parseGroupId(args[1], sender);
-        if (groupId <= 0) return true;
-
-        // 检查群是否在监听列表
-        Set<Long> monitored = plugin.getNapcatClient().getMonitoredGroups();
-        if (!monitored.contains(groupId)) {
-            sender.sendMessage(cfg.prefixed("command.send-not-monitored", groupId));
-            return true;
-        }
-
-        // 剩余参数直接作消息传出
-        String message = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
-
-        plugin.getNapcatClient().sendGroupMessage(groupId, message);
-        sender.sendMessage(cfg.prefixed("command.send-done", groupId));
-        return true;
-    }
-
-    private boolean handleDebug(CommandSender sender) {
-        boolean newState = !plugin.isDebugMode();
-        plugin.setDebugMode(newState);
-
-        if (newState) {
-            sender.sendMessage(cfg.prefixed("command.debug-toggled-on"));
-        } else {
-            sender.sendMessage(cfg.prefixed("command.debug-toggled-off"));
-        }
-        return true;
-    }
-
-    private boolean handleReload(CommandSender sender) {
-        plugin.reload();
-        sender.sendMessage(cfg.prefixed("command.reload-done"));
-        return true;
-    }
-
-    // -------------------- Tab 补全 --------------------
-
-    @Override
-    public List<String> onTabComplete(CommandSender sender,
-                                      @NotNull Command command,
-                                      @NotNull String alias,
-                                      String @NotNull [] args) {
-        if (!sender.hasPermission("kittysnap.admin")) {
-            return Collections.emptyList();
-        }
-
-        if (args.length == 1) {
-            return StringUtil.copyPartialMatches(args[0], SUBCOMMANDS, new ArrayList<>());
-        }
-
-        if (args.length == 2) {
-            String sub = args[0].toLowerCase();
-            return switch (sub) {
-                case "addgroup" -> List.of("<group_id>");
-                case "delgroup" -> tabCompleteGroups(args[1]);
-                case "send" -> tabCompleteGroups(args[1]);
-                default -> Collections.emptyList();
-            };
-        }
-
-        if (args.length >= 3 && "send".equalsIgnoreCase(args[0])) {
-            return List.of("<text>");
-        }
-
-        return Collections.emptyList();
-    }
-
-    // -------------------- 工具 --------------------
-
-    private void sendHelp(CommandSender sender, String label) {
-        sender.sendMessage(cfg.prefixed("command.usage-header"));
-        for (int i = 0; i < SUBCOMMANDS.size(); i++) {
-            sender.sendMessage(cfg.prefixed("command.usage-line",
-                    label, SUBCOMMANDS.get(i), cfg.raw(SUBCOMMAND_DESC_KEYS.get(i))));
-        }
-        sender.sendMessage(cfg.prefixed("command.usage-footer"));
-    }
-
-    private long parseGroupId(String input, CommandSender sender) {
-        try {
-            long id = Long.parseLong(input);
-            if (id <= 0) throw new NumberFormatException();
-            return id;
-        } catch (NumberFormatException e) {
-            sender.sendMessage(cfg.prefixed("internal.invalid-group-id", input));
-            return 0;
-        }
-    }
-
-    private List<String> tabCompleteGroups(String partial) {
-        Set<Long> groups = plugin.getNapcatClient().getMonitoredGroups();
-        return groups.stream()
-                .map(String::valueOf)
-                .filter(id -> id.startsWith(partial))
-                .collect(Collectors.toList());
-    }
-
 }

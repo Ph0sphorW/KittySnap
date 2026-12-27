@@ -4,17 +4,18 @@ import lombok.Getter;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.icarus.kittysnap.napcat.NapcatWebSocketClient;
-import org.icarus.kittysnap.chat.ChatToGroupForwarder;
-import org.icarus.kittysnap.chat.QQToGameBroadcaster;
+import org.icarus.kittysnap.bridge.ChatToGroupForwarder;
+import org.icarus.kittysnap.bridge.GroupRegistry;
+import org.icarus.kittysnap.bridge.QQToGameBroadcaster;
 import org.icarus.kittysnap.command.KittySnapCommand;
-import org.icarus.kittysnap.utils.listeners.LoggingGroupListener;
 import org.icarus.kittysnap.config.ConfigurationManager;
 import org.icarus.kittysnap.database.DatabaseManager;
-import org.icarus.kittysnap.napcat.handler.SegmentHandler;
-import org.icarus.kittysnap.napcat.handler.handlers.image.ImagePreviewerIntegration;
+import org.icarus.kittysnap.integration.ImagePreviewerIntegration;
+import org.icarus.kittysnap.napcat.MessageDispatcher;
+import org.icarus.kittysnap.napcat.NapcatWebSocketClient;
 import org.slf4j.Logger;
 
+import java.util.Map;
 import java.util.function.BiConsumer;
 
 public final class KittySnap extends JavaPlugin {
@@ -27,8 +28,9 @@ public final class KittySnap extends JavaPlugin {
     private ChatToGroupForwarder chatForwarder;
     @Getter
     private DatabaseManager databaseManager;
-    @SuppressWarnings({"FieldCanBeLocal"})
-    private KittySnapCommand commandExecutor;
+    @Getter
+    private GroupRegistry groupRegistry;
+    private MessageDispatcher dispatcher;
 
     public static Logger LOGGER;
 
@@ -42,87 +44,62 @@ public final class KittySnap extends JavaPlugin {
 
     public void setDebugMode(boolean debug) {
         this.debugMode = debug;
-        if (debug) {
-            BiConsumer<String, Object[]> debugConsumer = (key, args) -> {
-                getLogger().info("[DEBUG] " + configManager.raw(key, args));
-                Component component = configManager.component(key, args);
-                Bukkit.getScheduler().runTask(KittySnap.this, () ->
-                    Bukkit.getOnlinePlayers().stream()
-                            .filter(p -> p.hasPermission("kittysnap.admin"))
-                            .forEach(p -> p.sendMessage(component))
-                );
-            };
-            napcatClient.setDebugConsumer(debugConsumer);
-            if (databaseManager != null) {
-                databaseManager.setDebugConsumer(debugConsumer);
-            }
-        } else {
-            napcatClient.setDebugConsumer(null);
-            if (databaseManager != null) {
-                databaseManager.setDebugConsumer(null);
-            }
-        }
+        BiConsumer<String, Map<String, Object>> consumer = debug ? this::showDebug : null;
+        dispatcher.setDebugConsumer(consumer);
+        databaseManager.setDebugConsumer(consumer);
     }
 
-    public void reload() {
+    private void showDebug(String key, Map<String, Object> placeholders) {
+        var formatter = configManager.formatter();
+        Component line = formatter.component(key, placeholders);
+        getLogger().info("[DEBUG] " + formatter.plainText(line));
+        Bukkit.getScheduler().runTask(this, () -> Bukkit.getOnlinePlayers().stream()
+                .filter(player -> player.hasPermission("kittysnap.admin"))
+                .forEach(player -> player.sendMessage(line)));
+    }
+
+    public boolean reload() {
+        var previous = configManager.getConfig().getNapcat();
         configManager.reload();
-
-        // 清理已存在，防止反复注册
-        napcatClient.removeListenersByType(QQToGameBroadcaster.class);
-        napcatClient.removeListenersByType(LoggingGroupListener.class);
-
-        // 用新配置重新注册
-        var configGroups = configManager.getConfig().getGroups();
-        if (!configGroups.isEmpty()) {
-            napcatClient.addGroups(configGroups, new QQToGameBroadcaster(configManager));
+        chatForwarder.reload();
+        groupRegistry.reload();
+        boolean databaseReady = databaseManager.reload();
+        if (!previous.equals(configManager.getConfig().getNapcat())) {
+            napcatClient.reconnect();
         }
-
-        configManager.logInfo("plugin.config-reloaded");
+        if (databaseReady) configManager.log().info("plugin.config-reloaded");
+        return databaseReady;
     }
 
     @Override
     public void onEnable() {
         configManager = new ConfigurationManager(this);
-        configManager.logInfo("plugin.enabled");
+        LOGGER.info("KittySnap - Easy Napcat forwarder");
+        LOGGER.info("Made by Ph0sphorW with ❤");
+
+        groupRegistry = new GroupRegistry(configManager);
+        if (groupRegistry.groups().isEmpty()) configManager.log().warning("internal.no-listen-groups-configured");
+        databaseManager = new DatabaseManager(configManager);
+        databaseManager.reload();
+        ImagePreviewerIntegration.init();
 
         napcatClient = new NapcatWebSocketClient(this, configManager);
+        var broadcaster = new QQToGameBroadcaster(configManager);
+        dispatcher = new MessageDispatcher(configManager, groupRegistry, databaseManager,
+                napcatClient::memberName, (message, content) -> Bukkit.getScheduler().runTask(this, () -> {
+                    if (!groupRegistry.groups().contains(message.getGroupId())) return;
+                    try {
+                        broadcaster.onGroupMessage(message, content);
+                    } catch (Exception error) {
+                        configManager.log().warning("dispatch.listener-error", error, Map.of());
+                    }
+                }));
 
-        databaseManager = new DatabaseManager(configManager);
-        databaseManager.init();
-        napcatClient.setDatabaseManager(databaseManager);
+        new KittySnapCommand(this, configManager).register();
 
-        // 初始化消息片段处理器
-        SegmentHandler segmentHandler = new SegmentHandler(napcatClient, configManager);
-        napcatClient.setSegmentHandler(segmentHandler);
-
-        // 初始化 ImagePreviewer 集成，reflect 调用，感谢多多
-        ImagePreviewerIntegration.init(this);
-
-        commandExecutor = new KittySnapCommand(this, configManager);
-        var cmd = getCommand("kittysnap");
-        if (cmd != null) {
-            cmd.setExecutor(commandExecutor);
-            cmd.setTabCompleter(commandExecutor);
-        } else {
-            configManager.logWarning("internal.command-register-failed");
-        }
-
-        var listenGroups = configManager.getConfig().getGroups();
-        if (!listenGroups.isEmpty()) {
-            napcatClient.addGroups(listenGroups, new QQToGameBroadcaster(configManager));
-        } else {
-            configManager.logWarning("internal.no-listen-groups-configured");
-        }
-
-        napcatClient.connect();
-
-        if (configManager.getConfig().getChatForward().isEnabled()) {
-            chatForwarder = new ChatToGroupForwarder(napcatClient, configManager, this);
-            getServer().getPluginManager().registerEvents(chatForwarder, this);
-            configManager.logInfo("chat-forward.enabled");
-        } else {
-            configManager.logInfo("chat-forward.disabled");
-        }
+        chatForwarder = new ChatToGroupForwarder(napcatClient, configManager, this);
+        getServer().getPluginManager().registerEvents(chatForwarder, this);
+        napcatClient.connect(dispatcher::dispatch);
     }
 
     @Override
@@ -139,7 +116,7 @@ public final class KittySnap extends JavaPlugin {
             databaseManager = null;
         }
         if (configManager != null) {
-            configManager.logInfo("plugin.disabled");
+            LOGGER.info("See you next time!");
         }
     }
 }

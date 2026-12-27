@@ -1,0 +1,100 @@
+package org.icarus.kittysnap.command;
+
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import net.kyori.adventure.text.Component;
+import org.bukkit.command.CommandSender;
+import org.icarus.kittysnap.KittySnap;
+import org.icarus.kittysnap.bridge.GroupRegistry;
+import org.icarus.kittysnap.config.ConfigurationManager;
+import org.icarus.kittysnap.napcat.NapcatWebSocketClient;
+import org.incendo.cloud.CommandManager;
+import org.incendo.cloud.execution.ExecutionCoordinator;
+import org.incendo.cloud.internal.CommandRegistrationHandler;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CompletionException;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class KittySnapCommandTest {
+    private final KittySnap plugin = mock(KittySnap.class);
+    private final NapcatWebSocketClient client = mock(NapcatWebSocketClient.class);
+    private final CommandSourceStack source = mock(CommandSourceStack.class);
+    private final CommandSender sender = mock(CommandSender.class);
+    private ConfigurationManager cfg;
+    private boolean admin = true;
+    private final CommandManager<CommandSourceStack> manager = new CommandManager<>(
+            ExecutionCoordinator.simpleCoordinator(), CommandRegistrationHandler.nullCommandRegistrationHandler()) {
+        @Override
+        public boolean hasPermission(CommandSourceStack sender, String permission) {
+            return admin && permission.equals("kittysnap.admin");
+        }
+    };
+
+    @BeforeEach
+    void register(@TempDir Path directory) {
+        cfg = new ConfigurationManager(directory, Logger.getAnonymousLogger());
+        when(source.getSender()).thenReturn(sender);
+        when(plugin.getGroupRegistry()).thenReturn(new GroupRegistry(cfg));
+        when(plugin.getNapcatClient()).thenReturn(client);
+        new KittySnapCommand(plugin, cfg).register(manager);
+    }
+
+    private void execute(String input) {
+        manager.commandExecutor().executeCommand(source, input).join();
+    }
+
+    @Test
+    void aliasesAndGroupCommandsPreserveLongIdsAndMessageText() {
+        execute("ks addgroup 3333333333");
+        execute("bot send 3333333333 /hello world <white>");
+        verify(client).sendGroupMessage(3333333333L, "/hello world <white>");
+        execute("kittysnap delgroup 3333333333");
+        execute("ks send 3333333333 ignored");
+        verifyNoMoreInteractions(client);
+    }
+
+    @Test
+    void rejectsInvalidInputAndMissingPermission() {
+        assertThrows(CompletionException.class, () -> execute("ks addgroup 0"));
+        verify(sender).sendMessage(argThat((Component c) -> cfg.formatter().plainText(c).contains("无效的群号")));
+        admin = false;
+        assertThrows(CompletionException.class, () -> execute("ks addgroup 7"));
+        assertTrue(plugin.getGroupRegistry().groups().isEmpty());
+    }
+
+    @Test
+    void helpAndMissingArgumentsUseLocalizedMessages() {
+        execute("ks");
+        verify(sender).sendMessage(argThat((Component c) -> cfg.formatter().plainText(c).contains("/ks send -")));
+        assertThrows(CompletionException.class, () -> execute("ks send 7"));
+        verify(sender).sendMessage(argThat((Component c) -> cfg.formatter().plainText(c).contains("用法: /kittysnap send")));
+    }
+
+    @Test
+    void suggestsOnlyMatchingMonitoredGroups() {
+        execute("ks addgroup 1234");
+        execute("ks addgroup 9876");
+        for (String command : List.of("ks send 12", "bot delgroup 12")) {
+            var ids = manager.suggestionFactory().suggestImmediately(source, command).list().stream()
+                    .map(suggestion -> suggestion.suggestion()).toList();
+            assertEquals(List.of("1234"), ids);
+        }
+    }
+
+    @Test
+    void lifecycleCommandsDispatchOnce() {
+        execute("ks debug");
+        execute("ks reconnect");
+        execute("ks reload");
+        verify(plugin).setDebugMode(true);
+        verify(client).reconnect();
+        verify(plugin).reload();
+    }
+}

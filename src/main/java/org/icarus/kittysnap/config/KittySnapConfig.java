@@ -3,6 +3,7 @@ package org.icarus.kittysnap.config;
 import de.exlll.configlib.Comment;
 import de.exlll.configlib.Configuration;
 import lombok.Getter;
+import lombok.EqualsAndHashCode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,12 +14,13 @@ public final class KittySnapConfig {
 
     public KittySnapConfig() {}
 
-    // -------------------- Napcat 连接 --------------------
+    // Napcat 连接 
 
     public Napcat napcat = new Napcat();
 
     @Configuration
     @Getter
+    @EqualsAndHashCode
     public static final class Napcat {
         @Comment({"Napcat 反向 WebSocket 地址", "格式: ws://IP:端口", "Napcat WebUI 中设置的监听 IP 和端口"})
         public String wsUrl = "ws://127.0.0.1:6700";
@@ -48,12 +50,12 @@ public final class KittySnapConfig {
         public int debugTruncateLength = 200;
     }
 
-    // -------------------- 监听群聊 --------------------
+    // 监听群聊 
 
     @Comment({"监听群号列表", "格式:", "  - 123456789", "  - 987654321"})
     public List<Long> groups = new ArrayList<>();
 
-    // -------------------- 聊天转发 --------------------
+    // 聊天转发 
 
     public ChatForward chatForward = new ChatForward();
 
@@ -98,12 +100,13 @@ public final class KittySnapConfig {
         }
     }
 
-    // -------------------- 数据库 --------------------
+    // 数据库 
 
     public Database database = new Database();
 
     @Configuration
     @Getter
+    @EqualsAndHashCode
     public static final class Database {
         @Comment({"JDBC 连接 URL", "H2 示例：jdbc:h2:file:./plugins/KittySnap/data/messages;..."})
         public String jdbcUrl = "jdbc:h2:file:./plugins/KittySnap/data/messages;DB_CLOSE_DELAY=-1;MODE=MySQL";
@@ -124,6 +127,7 @@ public final class KittySnapConfig {
 
         @Configuration
         @Getter
+        @EqualsAndHashCode
         public static final class Pool {
             @Comment("连接池名称（日志标识）")
             public String poolName = "KittySnap-Hikari";
@@ -154,14 +158,35 @@ public final class KittySnapConfig {
         }
     }
 
-    // -------------------- 杂项 --------------------
+    // 杂项 
 
     public Misc misc = new Misc();
 
     @Configuration
     @Getter
     public static final class Misc {
+        @Comment("在控制台记录转发到游戏的 QQ 群消息，不影响游戏内显示或调试模式")
+        public boolean logQqMessages = true;
+
         @Comment("数据库昵称截断长度")
         public int nicknameTruncateLength = 128;
+    }
+
+    void validate() {
+        napcat.connectTimeout = Math.max(5, napcat.connectTimeout);
+        napcat.reconnectDelay = Math.max(1, napcat.reconnectDelay);
+        napcat.debugTruncateLength = Math.max(50, napcat.debugTruncateLength);
+        chatForward.maximumReplyingSummaryLength = Math.max(0, chatForward.maximumReplyingSummaryLength);
+        chatForward.maximumForwardingSummaryLines = Math.max(0, chatForward.maximumForwardingSummaryLines);
+        misc.nicknameTruncateLength = Math.clamp(misc.nicknameTruncateLength, 32, 128);
+
+        var pool = database.pool;
+        pool.maxSize = Math.max(1, pool.maxSize);
+        pool.minIdle = Math.clamp(pool.minIdle, 0, pool.maxSize);
+        pool.connectionTimeout = Math.max(1000, pool.connectionTimeout);
+        pool.idleTimeout = Math.max(60000, pool.idleTimeout);
+        pool.maxLifetime = Math.max(180000, pool.maxLifetime);
+        pool.prepStmtCacheSize = Math.max(25, pool.prepStmtCacheSize);
+        pool.prepStmtCacheSqlLimit = Math.max(512, pool.prepStmtCacheSqlLimit);
     }
 }

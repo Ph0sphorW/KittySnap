@@ -1,55 +1,60 @@
 package org.icarus.kittysnap.database;
 
-import lombok.Getter;
 import org.icarus.kittysnap.config.ConfigurationManager;
-import org.icarus.kittysnap.utils.OriginalMessage;
+import org.icarus.kittysnap.config.KittySnapConfig;
 
+import java.util.Map;
 import java.util.function.BiConsumer;
 
-public class DatabaseManager {
-
-    private final ConnectionPoolManager pool;
-    @Getter
-    private final MessageRepository messageRepo;
+public final class DatabaseManager {
     private final ConfigurationManager cfg;
+    private ConnectionPoolManager pool;
+    private MessageRepository messages;
+    private KittySnapConfig.Database activeSettings;
+    private BiConsumer<String, Map<String, Object>> debug;
 
     public DatabaseManager(ConfigurationManager cfg) {
         this.cfg = cfg;
-        this.pool = new ConnectionPoolManager(cfg);
-        this.messageRepo = new MessageRepository(cfg, pool);
     }
 
-    /**
-     * 存在建表，不存在跳
-     */
-    @SuppressWarnings("UnusedReturnValue")
-    public boolean init() {
-        cfg.logFine("database.initializing");
-        if (!pool.init()) return false;
-        messageRepo.createTable();
-        cfg.logFine("database.initialized");
+    public synchronized boolean reload() {
+        var settings = cfg.getConfig().getDatabase();
+        if (settings.equals(activeSettings)) return true;
+        cfg.log().fine("database.initializing");
+        var next = new ConnectionPoolManager(cfg);
+        var repository = new MessageRepository(cfg, next);
+        if (!next.init() || !repository.createTable()) {
+            next.shutdown();
+            return false;
+        }
+        repository.setDebugConsumer(debug);
+        if (pool != null) pool.shutdown();
+        pool = next;
+        messages = repository;
+        activeSettings = settings;
+        cfg.log().fine("database.initialized");
         return true;
     }
 
-    public void shutdown() {
-        pool.shutdown();
-        cfg.logFine("database.shutdown");
+    public synchronized void shutdown() {
+        if (pool != null) pool.shutdown();
+        pool = null;
+        messages = null;
+        activeSettings = null;
+        cfg.log().fine("database.shutdown");
     }
 
-    public void setDebugConsumer(BiConsumer<String, Object[]> consumer) {
-        messageRepo.setDebugConsumer(consumer);
+    public synchronized void setDebugConsumer(BiConsumer<String, Map<String, Object>> consumer) {
+        debug = consumer;
+        if (messages != null) messages.setDebugConsumer(consumer);
     }
 
-    @SuppressWarnings("UnusedReturnValue")
-    public boolean insertGroupMessage(long groupId, long userId, String nickname, String rawMessage,
-                                   long messageId, String messageSeq, long msgTime) {
-        return messageRepo.insert(groupId, userId, nickname, rawMessage, messageId, messageSeq, msgTime);
+    public synchronized boolean insertGroupMessage(long groupId, long userId, String nickname, String rawMessage,
+                                                   long messageId, String messageSeq, long msgTime) {
+        return messages != null && messages.insert(groupId, userId, nickname, rawMessage, messageId, messageSeq, msgTime);
     }
 
-    /**
-     * 按 message_id 查询已存储的原始消息
-     */
-    public OriginalMessage queryOriginalMessage(long groupId, long messageId) {
-        return messageRepo.queryByMessageId(groupId, messageId);
+    public synchronized OriginalMessage queryOriginalMessage(long groupId, long messageId) {
+        return messages == null ? null : messages.queryByMessageId(groupId, messageId);
     }
 }

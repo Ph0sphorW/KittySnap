@@ -1,14 +1,17 @@
 package org.icarus.kittysnap.database;
 
 import org.icarus.kittysnap.config.ConfigurationManager;
-import org.icarus.kittysnap.utils.OriginalMessage;
+import org.jetbrains.annotations.Nullable;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Map;
 import java.util.function.BiConsumer;
+
+import static org.icarus.kittysnap.message.Placeholders.of;
 
 public class MessageRepository {
 
@@ -16,7 +19,7 @@ public class MessageRepository {
     private final ConnectionPoolManager pool;
     private final String tableName;
 
-    private BiConsumer<String, Object[]> debugConsumer;
+    private BiConsumer<String, Map<String, Object>> debugConsumer;
 
     MessageRepository(ConfigurationManager cfg, ConnectionPoolManager pool) {
         this.cfg = cfg;
@@ -24,18 +27,18 @@ public class MessageRepository {
         this.tableName = cfg.getConfig().getDatabase().getTableName();
     }
 
-    void setDebugConsumer(BiConsumer<String, Object[]> c) {
+    void setDebugConsumer(BiConsumer<String, Map<String, Object>> c) {
         this.debugConsumer = c;
     }
 
-    private void debug(String key, Object... args) {
-        if (debugConsumer != null) debugConsumer.accept(key, args);
+    private void debug(String key, Map<String, Object> placeholders) {
+        if (debugConsumer != null) debugConsumer.accept(key, placeholders);
     }
 
     /**
      * 建表
      */
-    void createTable() {
+    boolean createTable() {
         String sql = """
                 CREATE TABLE IF NOT EXISTS %s (
                     id          BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -54,9 +57,11 @@ public class MessageRepository {
         try (Connection conn = pool.getConnection(); Statement st = conn.createStatement()) {
             st.execute(sql);
             st.execute(idx);
-            cfg.logFine("database.table-created", tableName);
+            cfg.log().fine("database.table-created", of("table", tableName));
+            return true;
         } catch (SQLException e) {
-            cfg.logSevere("database.table-create-failed", e);
+            cfg.log().severe("database.table-create-failed", e);
+            return false;
         }
     }
 
@@ -75,7 +80,7 @@ public class MessageRepository {
         try (Connection conn = pool.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
 
-            int trunc = cfg.getNicknameTruncateLength();
+            int trunc = cfg.getConfig().getMisc().getNicknameTruncateLength();
             ps.setLong(1, groupId);
             ps.setLong(2, userId);
             ps.setString(3, nickname != null && nickname.length() > trunc ? nickname.substring(0, trunc) : nickname);
@@ -91,16 +96,17 @@ public class MessageRepository {
                 if (rs.next()) id = rs.getLong(1);
             }
 
-            cfg.logFine("database.insert-message", groupId, userId, id);
-            debug("debug-db-insert", groupId, userId, rawMessage, id, elapsed);
+            cfg.log().fine("database.insert-message", of("group_id", groupId, "user_id", userId, "row", id));
+            debug("debug.db-insert", of("group_id", groupId, "user_id", userId, "content", rawMessage,
+                    "row", id, "time", elapsed));
 
             var stats = pool.getPoolStats();
-            debug("debug-db-pool", stats.active(), stats.idle(), stats.waiting());
+            debug("debug.db-pool", of("active", stats.active(), "idle", stats.idle(), "waiting", stats.waiting()));
 
             return true;
 
         } catch (SQLException e) {
-            cfg.logWarning("database.insert-error", e, e.getMessage());
+            cfg.log().warning("database.insert-error", e, of("message", e.getMessage()));
             return false;
         }
     }
@@ -113,7 +119,7 @@ public class MessageRepository {
      * @return 查询结果，包含 nickname 和已加工的 message；未找到返回 null
      *
      */
-    public OriginalMessage queryByMessageId(long groupId, long messageId) {
+    public @Nullable OriginalMessage queryByMessageId(long groupId, long messageId) {
         if (!pool.isReady()) return null;
         String sql = "SELECT nickname, raw_message FROM %s WHERE group_id = ? AND message_id = ? LIMIT 1"
                 .formatted(tableName);
@@ -125,13 +131,13 @@ public class MessageRepository {
                 if (rs.next()) {
                     String nick = rs.getString("nickname");
                     String raw = rs.getString("raw_message");
-                    if (nick == null) nick = cfg.getMessages().getInternal().getUnknownSender();
+                    if (nick == null) nick = cfg.formatter().getMessages().getInternal().getUnknownSender();
                     if (raw == null) raw = "";
                     return new OriginalMessage(nick, raw);
                 }
             }
         } catch (SQLException e) {
-            cfg.logWarning("database.query-failed", e, messageId);
+            cfg.log().warning("database.query-failed", e, of("message_id", messageId));
         }
         return null;
     }

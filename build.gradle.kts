@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "org.icarus"
-version = "1.1.0"
+version = "2.0.3"
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(21))
@@ -37,11 +37,20 @@ dependencies {
     compileOnly("org.slf4j:slf4j-api:2.0.16")
     compileOnly("maven.modrinth:image-previewer:2.1.0")
 
+    implementation("org.incendo:cloud-paper:2.0.0")
     implementation("com.alibaba.fastjson2:fastjson2:2.0.53")
     implementation("de.exlll:configlib-yaml:4.8.1")
     implementation("com.zaxxer:HikariCP:6.2.1")
     implementation("com.h2database:h2:2.3.232")
+
+    testImplementation("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
+    testImplementation(platform("org.junit:junit-bom:5.12.2"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.mockito:mockito-core:5.14.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+tasks.test { useJUnitPlatform() }
 
 lombok { version.set("1.18.36") }
 
@@ -49,7 +58,11 @@ tasks.processResources {
     filesMatching("plugin.yml") { expand("version" to project.version) }
 }
 
+tasks.jar { archiveClassifier.set("plain") }
+
 tasks.shadowJar {
+    relocate("org.incendo", "org.icarus.kittysnap.libs.incendo")
+    relocate("io.leangen.geantyref", "org.icarus.kittysnap.libs.geantyref")
     archiveClassifier.set("")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")

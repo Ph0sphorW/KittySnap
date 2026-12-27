@@ -3,9 +3,6 @@ package org.icarus.kittysnap.config;
 import de.exlll.configlib.Configuration;
 import lombok.Getter;
 
-/**
- * KittySnap 语言消息配置
- */
 @Configuration
 @Getter
 public final class MessagesConfig {
@@ -13,213 +10,282 @@ public final class MessagesConfig {
     public MessagesConfig() {
     }
 
-    // ==================== 通用 ====================
+    // 通用
 
     public String prefix = "<gradient:#D7FFFF:#33CCFF>[KittySnap]</gradient>";
 
-    // ==================== 插件生命周期 ====================
+    // 颜色（集中配置区）
+
+    public Colors colors = new Colors();
+
+    @Configuration
+    @Getter
+    public static final class Colors {
+        /**
+         * 日志
+         */
+        public String log = "#99FF99";
+        /**
+         * 中性说明/次要信息
+         */
+        public String info = "#999999";
+        /**
+         * 警告
+         */
+        public String warning = "#FFFF99";
+        /**
+         * 错误
+         */
+        public String error = "#FF9999";
+        /**
+         * 调试
+         */
+        public String debug = "gray";
+        /**
+         * 高亮
+         */
+        public String highlight = "#CCFFFF";
+        /**
+         * 标志色
+         */
+        public String accent = "#D7FFFF";
+        /**
+         * 纯白
+         */
+        public String white = "white";
+        /**
+         * 金色
+         */
+        public String gold = "gold";
+        /**
+         * 发送者昵称
+         */
+        public String qqName = "#FFFF99";
+    }
+
+    // 插件生命周期
 
     public PluginMessages plugin = new PluginMessages();
 
     @Configuration
     @Getter
     public static final class PluginMessages {
-        public String enabled = "<#99FF99>KittySnap 已启动。"
-                + "\n" + "<#99FF99>Made by </#99FF99><#D7FFFF>Ph0sphorW<#D7FFFF><#99FF99> with ❤</#99FF99>";
-        public String disabled = "<#99FF99>See you next time!";
-        public String configReloaded = "<#99FF99>配置文件与语言文件已重载。";
+        public String configReloaded = "<log>配置文件与语言文件已重载。</log>";
     }
 
-    // ==================== WebSocket 连接 ====================
+    // WebSocket 连接
 
     public WebsocketMessages websocket = new WebsocketMessages();
 
     @Configuration
     @Getter
     public static final class WebsocketMessages {
-        public String connecting = "<#999999>正在连接到 Napcat WebSocket: %s";
-        public String connected = "<#99FF99>Napcat WebSocket 已连接: %s";
-        public String connectFailed = "<#FF9999>Napcat WebSocket 连接失败: %s";
-        public String connectError = "<#FF9999>创建 WebSocket 连接时出错。";
-        public String disconnected = "<#FFFF99>Napcat WebSocket 已断开。";
-        public String reconnecting = "<#999999>将在 %d 秒后尝试重连...";
-        public String notConnected = "<#FF9999>WebSocket 未连接，无法发送消息。";
-        public String opened = "<#99FF99>WebSocket 连接已打开.";
-        public String closed = "<#FFFF99>WebSocket 连接已关闭: %d %s";
-        public String error = "<#FF9999>WebSocket 错误: %s";
-        public String authEnabled = "<#999999>WebSocket 连接需要使用 Token 认证。";
-        public String heartbeatTimeout = "<#FFFF99>心跳超时: 已过 %d 秒（阈值 %d 秒），触发重连。";
-        public String sendFailed = "<#FF9999>发送消息到群 %d 失败: %s";
+        public String connecting = "<info>正在连接到 Napcat WebSocket: %url%</info>";
+        public String connected = "<log>Napcat WebSocket 已连接: %url%</log>";
+        public String connectFailed = "<error>Napcat WebSocket 连接失败: %message%</error>";
+        public String connectError = "<error>创建 WebSocket 连接时出错。</error>";
+        public String disconnected = "<warning>Napcat WebSocket 已断开。</warning>";
+        public String reconnecting = "<info>将在 %delay% 秒后尝试重连...</info>";
+        public String notConnected = "<error>WebSocket 未连接，无法发送消息。</error>";
+        public String opened = "<log>WebSocket 连接已打开.</log>";
+        public String closed = "<warning>WebSocket 连接已关闭: %code% %reason%</warning>";
+        public String error = "<error>WebSocket 错误: %message%</error>";
+        public String authEnabled = "<info>WebSocket 连接需要使用 Token 认证。</info>";
+        public String heartbeatTimeout = "<warning>心跳超时: 已过 %elapsed% 秒（阈值 %threshold% 秒），触发重连。</warning>";
+        public String sendFailed = "<error>发送消息到群 %group_id% 失败: %message%</error>";
     }
 
-    // ==================== 群监听 ====================
+    // 群监听
 
     public GroupMessages group = new GroupMessages();
 
     @Configuration
     @Getter
     public static final class GroupMessages {
-        public String listenerAdded = "<#99FF99>已添加群 %d 的消息监听。";
-        public String listenerRemoved = "<#99FF99>已移除群 %d 的消息监听。";
-        public String listenerError = "<#FF9999>群消息监听器执行出错: [群=%d | 用户=%s]";
-        public String unhandledMsg = "<#999999>收到未监听的群消息: %d";
+        public String listenerAdded = "<log>已添加群 %group_id% 的消息监听。</log>";
+        public String listenerRemoved = "<log>已移除群 %group_id% 的消息监听。</log>";
+        public String listenerError = "<error>群消息监听器执行出错: [群=%group_id% | 用户=%user%]</error>";
+        public String unhandledMsg = "<info>收到未监听的群消息: %group_id%</info>";
     }
 
-    // ==================== 游戏→QQ 转发 ====================
+    // 游戏→QQ 转发
 
     public ChatForwardMessages chatForward = new ChatForwardMessages();
 
     @Configuration
     @Getter
     public static final class ChatForwardMessages {
-        public String enabled = "<#99FF99>游戏聊天 → QQ群 转发已启用。";
-        public String disabled = "<#FFFF99>游戏聊天 → QQ群 转发已禁用。";
-        public String forwarded = "<#999999>已转发聊天到群: %s | %s";
+        public String enabled = "<log>游戏聊天 → QQ群 转发已启用。</log>";
+        public String disabled = "<warning>游戏聊天 → QQ群 转发已禁用。</warning>";
+        public String forwarded = "<info>[聊天→QQ] %player%: %message%</info>";
     }
 
-    // ==================== 调试日志 ====================
+    // 调试日志
 
     public DebugMessages debug = new DebugMessages();
 
     @Configuration
     @Getter
     public static final class DebugMessages {
-        public String enabled = "<#99FF99>调试模式已启用。";
-        public String disabled = "<#FFFF99>调试模式已关闭。";
-        public String heartbeat = "<gray>[调试] 心跳包: time=%d";
-        public String wsOpen = "<gray>[调试] WebSocket 连接已打开";
-        public String wsClose = "<gray>[调试] WebSocket 已关闭: %d %s";
-        public String wsError = "<gray>[调试] WebSocket 错误: %s";
-        public String msgReceived = "<gray>[调试] 收到原始消息: %s";
-        public String msgIgnored = "<gray>[调试] 忽略非群消息: type=%s";
-        public String msgDispatched = "<gray>[调试] 分发给群 %d: uid=%d content=%s";
-        public String groupNotMonitored = "<gray>[调试] 群 %d 未在监听列表中";
-        public String heartbeatTimeout = "<gray>[调试] 心跳超时: elapsed=%ds threshold=%ds";
-        public String dbInsert = "<gray>[调试-数据库] 写入消息: group=%d user=%d content=%s row=%d time=%dms";
-        public String dbPool = "<gray>[调试-数据库] 连接池: active=%d idle=%d waiting=%d";
+        public String enabled = "<log>调试模式已启用。</log>";
+        public String disabled = "<warning>调试模式已关闭。</warning>";
+        public String heartbeat = "<debug>[调试] 心跳包: time=%time%</debug>";
+        public String wsOpen = "<debug>[调试] WebSocket 连接已打开</debug>";
+        public String wsClose = "<debug>[调试] WebSocket 已关闭: %code% %reason%</debug>";
+        public String wsError = "<debug>[调试] WebSocket 错误: %message%</debug>";
+        public String msgReceived = "<debug>[调试] 收到原始消息: %json%</debug>";
+        public String msgIgnored = "<debug>[调试] 忽略非群消息: type=%type%</debug>";
+        public String msgDispatched = "<debug>[调试] 分发给群 %group_id%: uid=%user_id% content=%content%</debug>";
+        public String groupNotMonitored = "<debug>[调试] 群 %group_id% 未在监听列表中</debug>";
+        public String heartbeatTimeout = "<warning>[调试] 心跳超时: elapsed=%elapsed%s threshold=%threshold%s</warning>";
+        public String dbInsert = "<debug>[调试-数据库] 写入消息: group=%group_id% user=%user_id% content=%content% row=%row% time=%time%ms</debug>";
+        public String dbPool = "<debug>[调试-数据库] 连接池: active=%active% idle=%idle% waiting=%waiting%</debug>";
     }
 
-    // ==================== 命令 ====================
+    // 命令
 
     public CommandMessages command = new CommandMessages();
 
     @Configuration
     @Getter
     public static final class CommandMessages {
-        public String noPermission = "<#FF9999>你没有权限使用此命令。";
-        public String unknownSubcommand = "<#FF9999>未知子命令: %s";
-        public String usageHeader = "<gold>===== KittySnap 命令帮助 =====";
-        public String usageFooter = "<gold>------------------------------";
-        public String usageLine = "<#FFFF99>/<white>%s %s <gray>- %s";
-        public String addgroupUsage = "<#FF9999>用法: /kittysnap addgroup 群号";
-        public String addgroupDone = "<#99FF99>已添加群 %d 到监听列表并已保存到配置文件";
+        public String noPermission = "<error>你没有权限使用此命令。</error>";
+        public String unknownSubcommand = "<error>未知子命令: %subcommand%</error>";
+        public String usageHeader = "<gold>===== KittySnap 命令帮助 =====</gold>";
+        public String usageFooter = "<gold>------------------------------</gold>";
+        public String usageLine = "<gold>/<white>%label% %subcommand%</white><info> - %description%</info>";
+        public String addgroupUsage = "<error>用法: /kittysnap addgroup 群号</error>";
+        public String addgroupDone = "<log>已添加群 %group_id% 到监听列表并已保存到配置文件</log>";
         public String addgroupDesc = "添加监听群聊";
-        public String delgroupUsage = "<#FF9999>用法: /kittysnap delgroup 群号";
-        public String delgroupDone = "<#99FF99>已从监听列表移除群 %d 并已保存到配置文件";
-        public String delgroupNotFound = "<#FF9999>群 %d 不在当前监听列表中";
+        public String delgroupUsage = "<error>用法: /kittysnap delgroup 群号</error>";
+        public String delgroupDone = "<log>已从监听列表移除群 %group_id% 并已保存到配置文件</log>";
+        public String delgroupNotFound = "<error>群 %group_id% 不在当前监听列表中</error>";
         public String delgroupDesc = "删除监听群聊";
-        public String reconnectDone = "<#99FF99>正在重新连接 Napcat WebSocket...";
+        public String reconnectDone = "<log>正在重新连接 Napcat WebSocket...</log>";
         public String reconnectDesc = "重连 Napcat";
-        public String sendUsage = "<#FF9999>用法: /kittysnap send 群号 消息";
-        public String sendNotMonitored = "<#FF9999>群 %d 不在监听列表中，无法发送。";
-        public String sendConnecting = "<#FF9999>WebSocket 未连接，消息待连接后发送。";
-        public String sendDone = "<#99FF99>已向群 %d 发送消息。";
+        public String sendUsage = "<error>用法: /kittysnap send 群号 消息</error>";
+        public String sendNotMonitored = "<error>群 %group_id% 不在监听列表中，无法发送。</error>";
+        public String sendConnecting = "<warning>WebSocket 未连接，消息待连接后发送。</warning>";
+        public String sendDone = "<log>已向群 %group_id% 发送消息。</log>";
         public String sendDesc = "向指定监听群发送消息。";
-        public String debugToggledOn = "<#99FF99>调试模式已开启，技术信息将输出到后台和你的聊天框。";
-        public String debugToggledOff = "<#FFFF99>调试模式已关闭。";
+        public String debugToggledOn = "<log>调试模式已开启，技术信息将输出到后台和你的聊天框。</log>";
+        public String debugToggledOff = "<warning>调试模式已关闭。</warning>";
         public String debugDesc = "切换调试模式。";
-        public String reloadDone = "<#99FF99>配置文件与语言文件已重载。";
+        public String reloadDone = "<log>配置文件与语言文件已重载。</log>";
         public String reloadDesc = "重载配置文件与语言文件。";
     }
 
-    // ==================== 数据库 ====================
+    // 数据库
 
     public DatabaseMessages database = new DatabaseMessages();
 
     @Configuration
     @Getter
     public static final class DatabaseMessages {
-        public String initializing = "<#99FF99>正在初始化数据库连接池...";
-        public String initialized = "<#99FF99>数据库连接池初始化完成。";
-        public String shutdown = "<#FFFF99>数据库连接池已关闭。";
-        public String insertMessage = "<#999999>已保存群消息到数据库 [群=%d | 用户=%d] row=%d";
-        public String insertError = "<#FFFF99>保存群消息到数据库时出错: %s";
-        public String connectError = "<#FFFF99>数据库连接失败: %s";
-        public String tableCreated = "<#99FF99>数据表已创建/已存在: %s";
-        public String poolInitFailed = "<#FFFF99>数据库连接池初始化失败。";
-        public String tableCreateFailed = "<#FFFF99>创建数据表失败。";
-        public String insertFailed = "<#FFFF99>插入消息到数据库失败。";
-        public String queryFailed = "<#FFFF99>查询原始消息失败 [message_id=%d]";
+        public String initializing = "<log>正在初始化数据库连接池...</log>";
+        public String initialized = "<log>数据库连接池初始化完成。</log>";
+        public String shutdown = "<warning>数据库连接池已关闭。</warning>";
+        public String insertMessage = "<info>已保存群消息到数据库 [群=%group_id% | 用户=%user_id%] row=%row%</info>";
+        public String insertError = "<error>保存群消息到数据库时出错: %message%</error>";
+        public String connectError = "<error>数据库连接失败: %message%</error>";
+        public String tableCreated = "<log>数据表已创建/已存在: %table%</log>";
+        public String poolInitFailed = "<error>数据库连接池初始化失败。</error>";
+        public String tableCreateFailed = "<error>创建数据表失败。</error>";
+        public String insertFailed = "<error>插入消息到数据库失败。</error>";
+        public String queryFailed = "<error>查询原始消息失败 [message_id=%message_id%]</error>";
     }
 
-    // ==================== 内部 ====================
+    // 内部
 
     public InternalMessages internal = new InternalMessages();
 
     @Configuration
     @Getter
     public static final class InternalMessages {
-        public String commandRegisterFailed = "<#FFFF99>注册命令失败！检查你的插件列表，是否有同名插件冲突？";
-        public String noListenGroupsConfigured = "<#FFFF99>config.yml 中未配置任何监听群。";
-        public String addgroupAlreadyExists = "<#FF9999>群 %d 已在监听列表中，无需重复添加。";
-        public String invalidGroupId = "<#FF9999>无效的群号: %s";
-        public String missingMessageKey = "<#FF9999>messages.yml 中缺少信息: %s";
-        public String readMessageFailed = "<#FF9999>读取消息 %s 失败。";
-        public String missingKeyFallback = "<missing: %s>";
-        public String logGroupMsgFormat = "[群: %d] [用户: %d] %s";
+        public String commandRegisterFailed = "<error>注册命令失败！检查你的插件列表，是否有同名插件冲突？</error>";
+        public String noListenGroupsConfigured = "<error>config.yml 中未配置任何监听群。</error>";
+        public String addgroupAlreadyExists = "<error>群 %group_id% 已在监听列表中，无需重复添加。</error>";
+        public String invalidGroupId = "<error>无效的群号: %input%</error>";
+        public String missingMessageKey = "<error>messages.yml 中缺少信息: %key%</error>";
+        public String readMessageFailed = "<error>读取消息 %message% 失败。</error>";
+        public String missingKeyFallback = "<missing: %key%>";
+        public String logGroupMsgFormat = "[群: %group_id%] [用户: %user_id%] %content%";
         public String unknownSender = "未知用户";
     }
 
-    // ==================== 消息分发 ====================
+    // 消息分发
 
     public DispatchMessages dispatch = new DispatchMessages();
 
     @Configuration
     @Getter
     public static final class DispatchMessages {
-        public String received = "<#CCFFFF>[MSG-DISPATCH] 收到群消息: group=%d user=%d segments=%s";
-        public String dispatching = "<#CCFFFF>[MSG-DISPATCH] 正在分发给监听器: group=%d user=%d content=%s";
-        public String broadcasted = "<#CCFFFF>[QQ→GAME] QQ消息已成功广播到游戏内: group=%d user=%s";
-        public String listenerError = "<#FF9999>[QQ→GAME] 广播器执行异常。";
-        public String notMonitored = "<#CCFFFF>[MSG-DISPATCH] 群 %d 不在监听列表中，已忽略。";
-        public String selfSaved = "<#CCFFFF>[MSG-DISPATCH] 自身消息已入库: group=%d message_id=%d";
-        public String parseError = "<#FF9999>解析 Napcat 消息时出错。";
+        public String received = "<highlight>[MSG-DISPATCH] 收到群消息: group=%group_id% user=%user_id% segments=%segments%</highlight>";
+        public String dispatching = "<highlight>[MSG-DISPATCH] 正在分发给监听器: group=%group_id% user=%user_id% content=%content%</highlight>";
+        public String broadcasted = "<highlight>[QQ→GAME] QQ消息已成功广播到游戏内: group=%group_id% user=%sender%</highlight>";
+        public String listenerError = "<error>[QQ→GAME] 广播器执行异常。</error>";
+        public String notMonitored = "<highlight>[MSG-DISPATCH] 群 %group_id% 不在监听列表中，已忽略。</highlight>";
+        public String selfSaved = "<highlight>[MSG-DISPATCH] 自身消息已入库: group=%group_id% message_id=%message_id%</highlight>";
+        public String parseError = "<error>解析 Napcat 消息时出错。</error>";
     }
 
-    // ==================== QQ→游戏 转发 ====================
+    // QQ→游戏 转发
 
     public QQMessages qq = new QQMessages();
 
     @Configuration
     @Getter
     public static final class QQMessages {
-        public String messageFormat = "<gray>[QQ]</gray> <#FFFF99>%s</#FFFF99><gray>: %s</gray>";
+        /**
+         * 游戏内消息框架，占位符 {@code <sender>} / {@code <content>} 为 Adventure 组件，
+         * 颜色使用调色板标签（如 {@code <info>}、{@code <qq-name>}）。
+         */
+        public String messageFormat = "<info>[QQ]</info> <qq-name><sender></qq-name><info>: <content></info>";
+        /**
+         * 发送者悬浮信息模板，占位符：%qq_id% %time% %role%
+         */
         public String messageHoverFormat = """
-                <gray>QQ: </gray><white>%d</white>
-                <gray>时间: </gray><white>%s</white>
-                <gray>身份: </gray><white>%s</white>""";
-        public String messageLog = "[QQ消息] [群=%d] <%s> %s";
+                <info>QQ: </info><white>%qq_id%</white>
+                <info>时间: </info><white>%time%</white>
+                <info>身份: </info><white>%role%</white>""";
+        public String messageLog = "[QQ消息] [群=%group_id%] <%sender%> %message%";
     }
 
-    // ==================== OB11 段展示 ====================
+    // OB11 段展示
+    // 每个展示词的文本与颜色分开配置：text 为纯文本（可含 %placeholders%），
+    // color 支持十六进制（#RRGGBB）或 Minecraft 颜色名（如 gray），留空表示不额外着色。
 
     public SegmentMessages segment = new SegmentMessages();
 
     @Configuration
     @Getter
     public static final class SegmentMessages {
-        public String imageText = "[<#33CCFF>图片</#33CCFF>]";
+        public String imageText = "[图片]";
+        public String imageColor = "#33CCFF";
         public String imageGifText = "[动画表情]";
-        public String imagePreviewHover = "<gray>点击预览图片</gray>";
-        public String cardText = "[<#FFCCFF>卡片消息</#FFCCFF>]";
-        public String cardPreviewHover = "<gray>点击进入网页</gray>";
+        public String imageGifColor = "";
+        public String imagePreviewHover = "点击预览图片";
+        public String imagePreviewHoverColor = "gray";
+        public String cardText = "[卡片消息]";
+        public String cardColor = "#FFCCFF";
+        public String cardPreviewHover = "点击进入网页";
+        public String cardPreviewHoverColor = "gray";
         public String markdownText = "[Markdown消息]";
+        public String markdownColor = "";
         public String unknownText = "[其它消息]";
-        public String forwardText = "[<#0099FF>转发消息</#0099FF>]";
-        public String fileText = "[<#FF99FF>文件 %s</#FF99FF>]";
-        public String atAll = "<#0099CC>@全体成员</#0099CC>";
+        public String unknownColor = "";
+        public String forwardText = "[转发消息]";
+        public String forwardColor = "#0099FF";
+        public String fileText = "[文件 %file_name%]";
+        public String fileColor = "#FF99FF";
+        public String atAllText = "@全体成员";
+        public String atAllColor = "#0099CC";
         public String atPrefix = "@";
-        public String replyFormat = "<gray>[回复 </gray><#99FF99>%s</#99FF99><gray>: %s</gray><gray>]</gray>";
-        public String replyUnknown = "<gray>[回复 未知消息]</gray>";
+        /**
+         * 回复前缀模板，占位符：%sender% %summary%，颜色使用调色板标签
+         */
+        public String replyFormat = "<info>[回复 </info><log>%sender%</log><info>: %summary%</info><info>]</info>";
+        public String replyUnknownText = "[回复 未知消息]";
+        public String replyUnknownColor = "gray";
     }
 }

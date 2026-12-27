@@ -1,197 +1,151 @@
 package org.icarus.kittysnap.napcat;
 
 import com.alibaba.fastjson2.JSONObject;
-import lombok.Getter;
-import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 import org.icarus.kittysnap.config.ConfigurationManager;
-import org.icarus.kittysnap.database.DatabaseManager;
-import org.icarus.kittysnap.napcat.handler.SegmentHandler;
-import org.icarus.kittysnap.utils.listeners.IGroupMessageListener;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
-import java.util.Collection;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
-import java.util.logging.Level;
 
-public class NapcatWebSocketClient {
+import static org.icarus.kittysnap.message.Placeholders.of;
 
+public final class NapcatWebSocketClient {
     private final JavaPlugin plugin;
     private final ConfigurationManager cfg;
-
-    final ListenerManager listeners;
-    final MessageSender sender;
-    final MessageDispatcher dispatcher;
-    final ConcurrentHashMap<String, CompletableFuture<JSONObject>> pendingApiCalls = new ConcurrentHashMap<>();
-
-    private HttpClient httpClient;
-    WebSocket webSocket;
-    @Getter
-    volatile boolean connected = false;
-    private volatile boolean autoReconnect = true;
-    private volatile boolean reconnectScheduled = false;
-    volatile ExecutorService executor;
-    private int reconnectTaskId = -1;
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final MessageSender sender;
+    private final ExecutorService inbound;
+    private BiConsumer<JSONObject, String> dispatch;
+    private WebSocket socket;
+    private NapcatListener listener;
+    private BukkitTask retry;
 
     public NapcatWebSocketClient(JavaPlugin plugin, ConfigurationManager cfg) {
         this.plugin = plugin;
         this.cfg = cfg;
-        this.listeners = new ListenerManager(cfg);
-        this.dispatcher = new MessageDispatcher(plugin, cfg, listeners.entries());
-        this.sender = new MessageSender(cfg, pendingApiCalls, this);
+        this.sender = new MessageSender(cfg.log());
+        this.inbound = Executors.newSingleThreadExecutor(task ->
+                Thread.ofPlatform().daemon().name(cfg.getConfig().getNapcat().getThreadName()).unstarted(task));
     }
 
-    // -------------------- 调试 --------------------
-
-    public void setDebugConsumer(BiConsumer<String, Object[]> consumer) {
-        dispatcher.setDebugConsumer(consumer);
+    public synchronized void connect(BiConsumer<JSONObject, String> dispatch) {
+        this.dispatch = dispatch;
+        if (listener == null) doConnect();
     }
 
-    public void setDatabaseManager(DatabaseManager db) {
-        dispatcher.setDatabaseManager(db);
+    public synchronized boolean isConnected() {
+        return socket != null;
     }
 
-    public void setSegmentHandler(SegmentHandler handler) {
-        dispatcher.setSegmentHandler(handler);
-    }
-
-    // -------------------- 监听器管理 --------------------
-
-    public void addGroup(long groupId, IGroupMessageListener listener) {
-        listeners.add(groupId, listener);
-    }
-
-    public void addGroups(Collection<Long> gids, IGroupMessageListener l) {
-        listeners.addAll(gids, l);
-    }
-
-    @SuppressWarnings("UnusedReturnValue")
-    public boolean removeGroup(long groupId) {
-        return listeners.remove(groupId);
-    }
-
-    public void removeListenersByType(Class<? extends IGroupMessageListener> t) {
-        listeners.removeByType(t);
-    }
-
-    public Set<Long> getMonitoredGroups() {
-        return listeners.getMonitoredGroups();
-    }
-
-    // -------------------- 连接 --------------------
-
-    public void connect() {
-        if (connected) return;
-        ensureExecutor();
-        httpClient = HttpClient.newHttpClient();
+    public synchronized void reconnect() {
+        closeConnection(cfg.getConfig().getNapcat().getManualReconnectReason());
+        inbound.execute(() -> Thread.currentThread().setName(cfg.getConfig().getNapcat().getThreadName()));
         doConnect();
     }
 
-    public void reconnect() {
-        autoReconnect = true;
-        connected = false;
-        cancelReconnectTask();
-        try {
-            if (webSocket != null) webSocket.sendClose(1000, "Manual reconnect");
-        } catch (Exception ignored) {
-            // 滚木
-        }
-        ensureExecutor();
-        doConnect();
+    public synchronized void disconnect() {
+        closeConnection(cfg.getConfig().getNapcat().getCloseReason());
+        inbound.shutdownNow();
+        http.shutdown();
     }
 
-    public void disconnect() {
-        autoReconnect = false;
-        connected = false;
-        cancelReconnectTask();
-        try {
-            if (webSocket != null) webSocket.sendClose(1000, "Plugin shutting down");
-        } catch (Exception ignored) {
+    private void closeConnection(String reason) {
+        listener = null;
+        if (retry != null) {
+            retry.cancel();
+            retry = null;
         }
-        if (executor != null) executor.shutdownNow();
-        cfg.logFine("websocket.disconnected");
+        var drained = sender.disconnected();
+        if (socket != null) {
+            WebSocket old = socket;
+            socket = null;
+            int code = cfg.getConfig().getNapcat().getCloseCode();
+            drained.handle((ignored, error) -> null)
+                    .thenCompose(ignored -> old.sendClose(code, reason))
+                    .orTimeout(3, TimeUnit.SECONDS)
+                    .exceptionally(error -> {
+                        old.abort();
+                        return null;
+                    });
+        }
     }
 
     private void doConnect() {
-        ensureExecutor();
+        var options = cfg.getConfig().getNapcat();
+        var attempt = new NapcatListener(this, cfg);
+        listener = attempt;
         try {
-            cfg.logFine("websocket.connecting", cfg.getConfig().getNapcat().getWsUrl());
-            var builder = httpClient.newWebSocketBuilder()
-                    .connectTimeout(Duration.ofSeconds(cfg.getNapcatConnectTimeout()));
-            String token = cfg.getConfig().getNapcat().getToken();
-            if (token != null && !token.isEmpty()) builder.header("Authorization", "Bearer " + token);
-            builder.buildAsync(URI.create(cfg.getConfig().getNapcat().getWsUrl()),
-                            new WebsocketListener(this, cfg, plugin, dispatcher, pendingApiCalls))
-                    .orTimeout(cfg.getNapcatConnectTimeout(), TimeUnit.SECONDS)
-                    .thenAccept(ws -> {
-                        this.webSocket = ws;
-                        this.connected = true;
-                        cfg.logFine("websocket.connected", cfg.getConfig().getNapcat().getWsUrl());
-                        sender.flushPending();
-                    })
-                    .exceptionally(ex -> {
-                        cfg.logWarning("websocket.connect-failed", ex.getMessage());
-                        this.connected = false;
-                        scheduleReconnect();
+            cfg.log().fine("websocket.connecting", of("url", options.getWsUrl()));
+            var builder = http.newWebSocketBuilder()
+                    .connectTimeout(Duration.ofSeconds(options.getConnectTimeout()));
+            if (!options.getToken().isEmpty()) builder.header("Authorization", "Bearer " + options.getToken());
+            builder.buildAsync(URI.create(options.getWsUrl()), attempt)
+                    .exceptionally(error -> {
+                        closed(attempt, error);
                         return null;
                     });
-        } catch (Exception e) {
-            cfg.logWarning("websocket.connect-error");
-            plugin.getLogger().log(Level.WARNING, "", e);
-            scheduleReconnect();
+        } catch (RuntimeException error) {
+            closed(attempt, error);
         }
     }
 
-    void scheduleReconnect() {
-        if (!autoReconnect || !plugin.isEnabled() || reconnectScheduled) return;
-        reconnectScheduled = true;
-        cfg.logFine("websocket.reconnecting", cfg.getReconnectDelay());
-        reconnectTaskId = Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, () -> {
-            reconnectScheduled = false;
-            reconnectTaskId = -1;
-            if (autoReconnect && !connected) doConnect();
-        }, cfg.getReconnectDelay() * 20L).getTaskId();
+    synchronized void opened(NapcatListener source, WebSocket ws) {
+        if (source != listener) {
+            ws.abort();
+            return;
+        }
+        socket = ws;
+        sender.connected(ws);
+        cfg.log().fine("websocket.connected", of("url", cfg.getConfig().getNapcat().getWsUrl()));
+        ws.request(1);
     }
 
-    // -------------------- 消息发送 --------------------
+    synchronized void received(NapcatListener source, JSONObject event, String raw) {
+        if (source != listener || sender.routeEcho(event)) return;
+        plugin.getLogger().fine(() -> {
+            int max = cfg.getConfig().getNapcat().getDebugTruncateLength();
+            return "[WS-RECV] <- " + (raw.length() > max ? raw.substring(0, max) + "..." : raw);
+        });
+        inbound.execute(() -> dispatch.accept(event, raw));
+    }
+
+    synchronized void closed(NapcatListener source, Throwable error) {
+        if (source != listener) return;
+        if (error != null) {
+            cfg.log().warning(socket == null ? "websocket.connect-failed" : "websocket.error",
+                    error, of("message", error.getMessage()));
+        }
+        socket = null;
+        sender.disconnected();
+        if (!plugin.isEnabled() || retry != null) return;
+        int delay = cfg.getConfig().getNapcat().getReconnectDelay();
+        cfg.log().fine("websocket.reconnecting", of("delay", delay));
+        retry = plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, () -> {
+            synchronized (this) {
+                if (listener != source) return;
+                retry = null;
+                doConnect();
+            }
+        }, delay * 20L);
+    }
 
     public void sendGroupMessage(long groupId, String message) {
         sender.sendGroupMessage(groupId, message);
     }
 
-    public JSONObject sendActionSync(String action, JSONObject params, long timeout) {
-        return sender.sendActionSync(action, params, timeout);
+    public CompletableFuture<JSONObject> sendAction(String action, JSONObject params, long timeoutMs) {
+        return sender.sendAction(action, params, timeoutMs);
     }
 
-    public String queryGroupMemberName(long groupId, long userId) {
-        return sender.queryGroupMemberName(groupId, userId);
-    }
-
-    // ==================== 内部 ====================
-
-    void ensureExecutor() {
-        if (executor == null || executor.isShutdown()) {
-            executor = Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "Napcat-WS");
-                t.setDaemon(true);
-                return t;
-            });
-        }
-    }
-
-    private void cancelReconnectTask() {
-        if (reconnectTaskId != -1) {
-            Bukkit.getScheduler().cancelTask(reconnectTaskId);
-            reconnectTaskId = -1;
-        }
+    public CompletableFuture<String> memberName(long groupId, long userId) {
+        return sender.memberName(groupId, userId);
     }
 }

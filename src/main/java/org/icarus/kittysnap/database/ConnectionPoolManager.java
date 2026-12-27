@@ -7,6 +7,8 @@ import org.icarus.kittysnap.config.ConfigurationManager;
 import java.sql.Connection;
 import java.sql.SQLException;
 
+import static org.icarus.kittysnap.message.Placeholders.of;
+
 public class ConnectionPoolManager {
 
     private final ConfigurationManager cfg;
@@ -16,41 +18,46 @@ public class ConnectionPoolManager {
         this.cfg = cfg;
     }
 
-    @SuppressWarnings("ExtractMethodRecommender")
-    boolean init() {
+    private HikariConfig poolConfig() {
+        var settings = cfg.getConfig().getDatabase();
+        var pool = settings.getPool();
         HikariConfig hk = new HikariConfig();
-        hk.setJdbcUrl(cfg.getConfig().getDatabase().getJdbcUrl());
-        hk.setDriverClassName(cfg.getConfig().getDatabase().getDriverClass());
-        hk.setUsername(cfg.getConfig().getDatabase().getUsername());
-        hk.setPassword(cfg.getConfig().getDatabase().getPassword());
-        hk.setMaximumPoolSize(cfg.getDbPoolMaxSize());
-        hk.setMinimumIdle(cfg.getDbPoolMinIdle());
-        hk.setConnectionTimeout(cfg.getDbPoolConnectionTimeout());
-        hk.setIdleTimeout(cfg.getDbPoolIdleTimeout());
-        hk.setMaxLifetime(cfg.getDbPoolMaxLifetime());
-        hk.setPoolName(cfg.getConfig().getDatabase().getPool().getPoolName());
+        hk.setJdbcUrl(settings.getJdbcUrl());
+        hk.setDriverClassName(settings.getDriverClass());
+        hk.setUsername(settings.getUsername());
+        hk.setPassword(settings.getPassword());
+        hk.setMaximumPoolSize(pool.getMaxSize());
+        hk.setMinimumIdle(pool.getMinIdle());
+        hk.setConnectionTimeout(pool.getConnectionTimeout());
+        hk.setIdleTimeout(pool.getIdleTimeout());
+        hk.setMaxLifetime(pool.getMaxLifetime());
+        hk.setPoolName(pool.getPoolName());
 
-        if (cfg.isDbCachePrepStmts()) {
+        if (pool.isCachePrepStmts()) {
             hk.addDataSourceProperty("cachePrepStmts", "true");
-            hk.addDataSourceProperty("prepStmtCacheSize", String.valueOf(cfg.getDbPrepStmtCacheSize()));
-            hk.addDataSourceProperty("prepStmtCacheSqlLimit", String.valueOf(cfg.getDbPrepStmtCacheSqlLimit()));
+            hk.addDataSourceProperty("prepStmtCacheSize", String.valueOf(pool.getPrepStmtCacheSize()));
+            hk.addDataSourceProperty("prepStmtCacheSqlLimit", String.valueOf(pool.getPrepStmtCacheSqlLimit()));
         }
 
+        return hk;
+    }
+
+    boolean init() {
         try {
-            dataSource = new HikariDataSource(hk);
+            dataSource = new HikariDataSource(poolConfig());
         } catch (Exception e) {
-            cfg.logSevere("database.connect-error", e.getMessage());
+            cfg.log().severe("database.connect-error", of("message", e.getMessage()));
             return false;
         }
 
         // 测试连接
         try (Connection conn = getConnection()) {
             if (conn == null) {
-                cfg.logSevere("database.connect-error", "Database connection error");
+                cfg.log().severe("database.connect-error", of("message", "Database connection error"));
                 return false;
             }
         } catch (SQLException e) {
-            cfg.logSevere("database.connect-error", e.getMessage());
+            cfg.log().severe("database.connect-error", of("message", e.getMessage()));
             return false;
         }
 
