@@ -9,7 +9,7 @@ public class FileRenderer {
 
     public static Component render(OB11MessageFile file, MessageFormatter fmt) {
         var seg = fmt.getMessages().getSegment();
-        Component text = fmt.format(seg.getFileText(), Placeholders.of("file_name", file.getFileName()));
+        Component text = fmt.component("segment.file-text", Placeholders.of("file_name", file.getFileName()));
         return fmt.styled(text, seg.getFileColor());
     }
 }

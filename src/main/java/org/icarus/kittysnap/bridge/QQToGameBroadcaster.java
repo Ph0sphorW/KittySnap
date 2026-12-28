@@ -10,6 +10,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.icarus.kittysnap.napcat.onebot.OB11Message;
 import org.icarus.kittysnap.config.ConfigurationManager;
+import org.icarus.kittysnap.message.Placeholders;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
@@ -77,7 +78,7 @@ public class QQToGameBroadcaster {
         }
         Component hover;
         try {
-            hover = cfg.formatter().format(toHoverTemplate(hoverTemplate),
+            hover = cfg.formatter().format(Placeholders.normalize(hoverTemplate, DEFAULT_HOVER_FORMAT),
                     of("qq_id", qqId, "time", timeStr, "role", roleDisplay));
         } catch (Exception e) {
             hover = Component.text("QQ: " + qqId + "\n时间: " + timeStr + "\n身份: " + roleDisplay);
@@ -120,27 +121,9 @@ public class QQToGameBroadcaster {
         return null;
     }
 
-    private static String toHoverTemplate(String template) {
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("%[ds]").matcher(template);
-        String[] tokens = {"%qq_id%", "%time%", "%role%"};
-        StringBuilder sb = new StringBuilder();
-        int index = 0;
-        while (matcher.find() && index < tokens.length) {
-            matcher.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(tokens[index++]));
-        }
-        matcher.appendTail(sb);
-        return sb.toString();
-    }
-
     private static String toPlaceholderTemplate(String template) {
-        int first = template.indexOf("%s");
-        if (first < 0) return template;
-        int second = template.indexOf("%s", first + 2);
-        StringBuilder sb = new StringBuilder(template);
-        if (second >= 0) {
-            sb.replace(second, second + 2, "<" + CONTENT + ">");
-        }
-        sb.replace(first, first + 2, "<" + SENDER + ">");
-        return sb.toString();
+        if (!template.contains("%")) return template;
+        return Placeholders.normalize(template, DEFAULT_MESSAGE_FORMAT)
+                .replace("%sender%", "<sender>").replace("%content%", "<content>");
     }
 }

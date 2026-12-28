@@ -1,5 +1,6 @@
 package org.icarus.kittysnap.message;
 
+import de.exlll.configlib.NameFormatters;
 import lombok.Getter;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -12,7 +13,6 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.icarus.kittysnap.config.MessagesConfig;
 
 import java.lang.reflect.Field;
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.logging.Logger;
@@ -23,12 +23,13 @@ public final class MessageFormatter {
     private final MessagesConfig messages;
     private final MiniMessage miniMessage;
     private final PlainTextComponentSerializer plainText = PlainTextComponentSerializer.plainText();
-    private final Map<String, String> messageMap = new HashMap<>();
+    private final Map<String, String> messageMap;
 
     public MessageFormatter(MessagesConfig messages, Logger logger) {
         this.messages = messages;
         this.logger = logger;
-        scanFields("", messages, MessagesConfig.class);
+        this.messageMap = messages.templates();
+        messageMap.replaceAll((key, value) -> Placeholders.normalize(value, MessagesConfig.defaultTemplate(key)));
         this.miniMessage = buildMiniMessage();
     }
 
@@ -43,43 +44,13 @@ public final class MessageFormatter {
                     TextColor color = parseColor(value);
                     if (color == null) continue;
                     // 自定义调色板标签优先于标准标签，允许覆盖 white/gold 等
-                    builder.resolver(TagResolver.resolver(toKebab(f.getName()), Tag.styling(color)));
+                    builder.resolver(TagResolver.resolver(NameFormatters.LOWER_KEBAB_CASE.format(f.getName()), Tag.styling(color)));
                 } catch (Exception ignored) {
                 }
             }
         }
         builder.resolvers(StandardTags.defaults());
         return MiniMessage.builder().tags(builder.build()).build();
-    }
-
-    private void scanFields(String prefix, Object instance, Class<?> clazz) {
-        for (Field f : clazz.getFields()) {
-            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-            String name = toKebab(f.getName());
-            String fullKey = prefix.isEmpty() ? name : prefix + "." + name;
-            try {
-                Object val = f.get(instance);
-                if (val instanceof String s) {
-                    messageMap.put(fullKey, s);
-                } else if (val != null && f.getType().isAnnotationPresent(de.exlll.configlib.Configuration.class)) {
-                    scanFields(fullKey, val, f.getType());
-                }
-            } catch (Exception ignored) {
-            }
-        }
-    }
-
-    private static String toKebab(String camel) {
-        StringBuilder sb = new StringBuilder();
-        for (char c : camel.toCharArray()) {
-            if (Character.isUpperCase(c)) {
-                if (!sb.isEmpty()) sb.append('-');
-                sb.append(Character.toLowerCase(c));
-            } else {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
     }
 
     public Component component(String key) {
@@ -89,7 +60,7 @@ public final class MessageFormatter {
     public Component component(String key, Map<String, Object> placeholders) {
         String template = resolveMessage(key);
         if (template == null) {
-            String fallback = messages.getInternal().getMissingKeyFallback();
+            String fallback = messageMap.get("internal.missing-key-fallback");
             String text = fallback != null ? fallback.replace("%key%", key) : "<missing: " + key + ">";
             return Component.text(text);
         }
@@ -172,7 +143,7 @@ public final class MessageFormatter {
         String template = messageMap.get(key);
         if (template == null) {
             logger.warning(() -> {
-                String fallback = messages.getInternal().getMissingMessageKey();
+                String fallback = messageMap.get("internal.missing-message-key");
                 return fallback != null ? fallback.replace("%key%", key) : "Missing message key: " + key;
             });
         }

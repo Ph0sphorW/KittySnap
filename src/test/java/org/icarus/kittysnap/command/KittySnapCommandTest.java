@@ -2,6 +2,7 @@ package org.icarus.kittysnap.command;
 
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ComponentLike;
 import org.bukkit.command.CommandSender;
 import org.icarus.kittysnap.KittySnap;
 import org.icarus.kittysnap.bridge.GroupRegistry;
@@ -13,11 +14,13 @@ import org.incendo.cloud.internal.CommandRegistrationHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletionException;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -40,6 +43,8 @@ class KittySnapCommandTest {
     @BeforeEach
     void register(@TempDir Path directory) {
         cfg = new ConfigurationManager(directory, Logger.getAnonymousLogger());
+        // Cloud 的详情页会直接发送组件构造器，沿用 Audience 的默认转换。
+        doCallRealMethod().when(sender).sendMessage(any(ComponentLike.class));
         when(source.getSender()).thenReturn(sender);
         when(plugin.getGroupRegistry()).thenReturn(new GroupRegistry(cfg));
         when(plugin.getNapcatClient()).thenReturn(client);
@@ -63,18 +68,37 @@ class KittySnapCommandTest {
     @Test
     void rejectsInvalidInputAndMissingPermission() {
         assertThrows(CompletionException.class, () -> execute("ks addgroup 0"));
-        verify(sender).sendMessage(argThat((Component c) -> cfg.formatter().plainText(c).contains("无效的群号")));
+        assertTrue(plugin.getGroupRegistry().groups().isEmpty());
         admin = false;
         assertThrows(CompletionException.class, () -> execute("ks addgroup 7"));
         assertTrue(plugin.getGroupRegistry().groups().isEmpty());
     }
 
     @Test
-    void helpAndMissingArgumentsUseLocalizedMessages() {
+    void cloudRendersRegisteredCommandsWithoutLegacyTemplates() {
         execute("ks");
-        verify(sender).sendMessage(argThat((Component c) -> cfg.formatter().plainText(c).contains("/ks send -")));
+        String help = output();
+        for (String sub : List.of("addgroup", "delgroup", "send", "reconnect", "debug", "reload")) {
+            assertTrue(help.contains("kittysnap " + sub), help);
+        }
+        assertTrue(help.contains("send <group_id> <text>"), help);
+        assertFalse(help.contains("%s"));
+        assertFalse(help.contains("<missing"));
+    }
+
+    @Test
+    void helpQueryShowsCommandDetailsAndMissingArgumentsNeverSend() {
+        execute("bot help kittysnap send");
+        String details = output();
+        assertTrue(details.contains("group_id") && details.contains("text"), details);
         assertThrows(CompletionException.class, () -> execute("ks send 7"));
-        verify(sender).sendMessage(argThat((Component c) -> cfg.formatter().plainText(c).contains("用法: /kittysnap send")));
+        verifyNoInteractions(client);
+    }
+
+    private String output() {
+        var lines = ArgumentCaptor.forClass(Component.class);
+        verify(sender, atLeastOnce()).sendMessage(lines.capture());
+        return lines.getAllValues().stream().map(cfg.formatter()::plainText).collect(Collectors.joining("\n"));
     }
 
     @Test

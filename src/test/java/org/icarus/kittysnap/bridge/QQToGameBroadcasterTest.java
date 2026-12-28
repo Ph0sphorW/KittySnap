@@ -35,6 +35,16 @@ class QQToGameBroadcasterTest {
         var legacy = broadcaster.format(message, "Alice", content);
         assertEquals("Alice → <gold>Hello", cfg.formatter().plainText(legacy));
         assertTrue(hasClickEvent(legacy));
+
+        cfg.formatter().getMessages().qq.messageFormat = "%sender% → %s";
+        var mixed = broadcaster.format(message, "Alice", content);
+        assertEquals("Alice → <gold>Hello", cfg.formatter().plainText(mixed));
+        assertTrue(hasClickEvent(mixed));
+
+        cfg.formatter().getMessages().qq.messageFormat = "%2$s / %1$s";
+        var reordered = broadcaster.format(message, "Alice", content);
+        assertEquals("<gold>Hello / Alice", cfg.formatter().plainText(reordered));
+        assertTrue(hasClickEvent(reordered));
     }
 
     @ParameterizedTest
@@ -51,9 +61,7 @@ class QQToGameBroadcasterTest {
                 () -> assertEquals("[QQ消息] [群=7] <white> " + text, fmt.raw("qq.message-log",
                         Map.of("group_id", 7, "sender", "white", "message", text))),
                 () -> assertEquals("[QQ消息] [群=7] <Alice> " + text, fmt.raw("qq.message-log",
-                        Map.of("group_id", 7, "sender", "Alice", "message", text))),
-                () -> assertEquals("/ks send - 发送", fmt.raw("command.usage-line",
-                        Map.of("label", "ks", "subcommand", "send", "description", "发送")))
+                        Map.of("group_id", 7, "sender", "Alice", "message", text)))
         );
     }
 

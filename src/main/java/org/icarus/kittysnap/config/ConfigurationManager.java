@@ -38,7 +38,7 @@ public final class ConfigurationManager {
     public void reload() {
         var config = YamlConfigurations.update(configPath, KittySnapConfig.class, properties);
         config.validate();
-        var messages = YamlConfigurations.update(messagesPath, MessagesConfig.class, properties);
+        var messages = MessageMigration.load(messagesPath, properties, logger);
         current = new Snapshot(config, new MessageFormatter(messages, logger));
     }
 

@@ -1,13 +1,44 @@
 package org.icarus.kittysnap.config;
 
 import de.exlll.configlib.Configuration;
+import de.exlll.configlib.NameFormatters;
 import lombok.Getter;
+
+import java.lang.reflect.Modifier;
+import java.util.HashMap;
+import java.util.Map;
 
 @Configuration
 @Getter
 public final class MessagesConfig {
+    private static final Map<String, String> DEFAULTS = new MessagesConfig().templates();
 
-    public MessagesConfig() {
+    public static String defaultTemplate(String key) {
+        return DEFAULTS.get(key);
+    }
+
+    /** 与 ConfigLib 采用相同的字段命名规则，供迁移和渲染共用。 */
+    public Map<String, String> templates() {
+        var result = new HashMap<String, String>();
+        collectTemplates(result, "", this);
+        return result;
+    }
+
+    private static void collectTemplates(Map<String, String> result, String prefix, Object section) {
+        for (var field : section.getClass().getFields()) {
+            if (Modifier.isStatic(field.getModifiers())) continue;
+            String key = prefix + NameFormatters.LOWER_KEBAB_CASE.format(field.getName());
+            try {
+                Object value = field.get(section);
+                if (value instanceof String text) {
+                    result.put(key, text);
+                } else if (value != null && field.getType().isAnnotationPresent(Configuration.class)) {
+                    collectTemplates(result, key + ".", value);
+                }
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException("无法读取语言配置 " + key, e);
+            }
+        }
     }
 
     // 通用
@@ -149,30 +180,16 @@ public final class MessagesConfig {
     @Configuration
     @Getter
     public static final class CommandMessages {
-        public String noPermission = "<error>你没有权限使用此命令。</error>";
-        public String unknownSubcommand = "<error>未知子命令: %subcommand%</error>";
-        public String usageHeader = "<gold>===== KittySnap 命令帮助 =====</gold>";
-        public String usageFooter = "<gold>------------------------------</gold>";
-        public String usageLine = "<gold>/<white>%label% %subcommand%</white><info> - %description%</info>";
-        public String addgroupUsage = "<error>用法: /kittysnap addgroup 群号</error>";
         public String addgroupDone = "<log>已添加群 %group_id% 到监听列表并已保存到配置文件</log>";
-        public String addgroupDesc = "添加监听群聊";
-        public String delgroupUsage = "<error>用法: /kittysnap delgroup 群号</error>";
         public String delgroupDone = "<log>已从监听列表移除群 %group_id% 并已保存到配置文件</log>";
         public String delgroupNotFound = "<error>群 %group_id% 不在当前监听列表中</error>";
-        public String delgroupDesc = "删除监听群聊";
         public String reconnectDone = "<log>正在重新连接 Napcat WebSocket...</log>";
-        public String reconnectDesc = "重连 Napcat";
-        public String sendUsage = "<error>用法: /kittysnap send 群号 消息</error>";
         public String sendNotMonitored = "<error>群 %group_id% 不在监听列表中，无法发送。</error>";
         public String sendConnecting = "<warning>WebSocket 未连接，消息待连接后发送。</warning>";
         public String sendDone = "<log>已向群 %group_id% 发送消息。</log>";
-        public String sendDesc = "向指定监听群发送消息。";
         public String debugToggledOn = "<log>调试模式已开启，技术信息将输出到后台和你的聊天框。</log>";
         public String debugToggledOff = "<warning>调试模式已关闭。</warning>";
-        public String debugDesc = "切换调试模式。";
         public String reloadDone = "<log>配置文件与语言文件已重载。</log>";
-        public String reloadDesc = "重载配置文件与语言文件。";
     }
 
     // 数据库
@@ -205,7 +222,6 @@ public final class MessagesConfig {
         public String commandRegisterFailed = "<error>注册命令失败！检查你的插件列表，是否有同名插件冲突？</error>";
         public String noListenGroupsConfigured = "<error>config.yml 中未配置任何监听群。</error>";
         public String addgroupAlreadyExists = "<error>群 %group_id% 已在监听列表中，无需重复添加。</error>";
-        public String invalidGroupId = "<error>无效的群号: %input%</error>";
         public String missingMessageKey = "<error>messages.yml 中缺少信息: %key%</error>";
         public String readMessageFailed = "<error>读取消息 %message% 失败。</error>";
         public String missingKeyFallback = "<missing: %key%>";

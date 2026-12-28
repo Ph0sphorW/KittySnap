@@ -13,7 +13,7 @@ public final class ReplyRenderer {
         if (original == null) {
             return fmt.styled(segment.getReplyUnknownText(), segment.getReplyUnknownColor());
         }
-        return fmt.format(segment.getReplyFormat(),
+        return fmt.component("segment.reply-format",
                 Placeholders.of("sender", original.senderName(), "summary", original.summary(maxLength)));
     }
 }
