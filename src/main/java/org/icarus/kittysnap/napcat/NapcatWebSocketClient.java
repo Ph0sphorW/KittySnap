@@ -31,7 +31,13 @@ public final class NapcatWebSocketClient {
     public NapcatWebSocketClient(JavaPlugin plugin, ConfigurationManager cfg) {
         this.plugin = plugin;
         this.cfg = cfg;
-        this.sender = new MessageSender(cfg.log());
+        this.sender = new MessageSender(cfg.log(), () -> {
+            var options = cfg.getConfig().getNapcat();
+            return new MessageSender.QueueSettings(
+                    options.getMaxOfflineMessages(),
+                    TimeUnit.SECONDS.toNanos(options.getOfflineMessageTtlSeconds()),
+                    TimeUnit.MILLISECONDS.toNanos(options.getReplayIntervalMs()));
+        });
         this.inbound = Executors.newSingleThreadExecutor(task ->
                 Thread.ofPlatform().daemon().name(cfg.getConfig().getNapcat().getThreadName()).unstarted(task));
     }
@@ -53,6 +59,7 @@ public final class NapcatWebSocketClient {
 
     public synchronized void disconnect() {
         closeConnection(cfg.getConfig().getNapcat().getCloseReason());
+        sender.close();
         inbound.shutdownNow();
         http.shutdown();
     }

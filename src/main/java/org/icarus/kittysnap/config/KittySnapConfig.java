@@ -12,7 +12,8 @@ import java.util.List;
 @Getter
 public final class KittySnapConfig {
 
-    public KittySnapConfig() {}
+    public KittySnapConfig() {
+    }
 
     // Napcat 连接 
 
@@ -45,6 +46,15 @@ public final class KittySnapConfig {
 
         @Comment("手动重连时的关闭原因")
         public String manualReconnectReason = "Manual reconnect";
+
+        @Comment({"离线消息队列容量", "断线和补发期间共用的待发消息上限，满时丢弃最早的待发消息，0 表示不缓存"})
+        public int maxOfflineMessages = 200;
+
+        @Comment("离线消息最长保留时间（秒），超时后不再补发")
+        public int offlineMessageTtlSeconds = 300;
+
+        @Comment({"重连后补发离线消息的间隔（毫秒）", "第一条立即补发，之后每条等待该间隔；0 表示不额外限速"})
+        public int replayIntervalMs = 100;
 
         @Comment("调试消息截断长度（超过此长度加 ... 省略）")
         public int debugTruncateLength = 200;
@@ -175,6 +185,9 @@ public final class KittySnapConfig {
     void validate() {
         napcat.connectTimeout = Math.max(5, napcat.connectTimeout);
         napcat.reconnectDelay = Math.max(1, napcat.reconnectDelay);
+        napcat.maxOfflineMessages = Math.clamp(napcat.maxOfflineMessages, 0, 10_000);
+        napcat.offlineMessageTtlSeconds = Math.clamp(napcat.offlineMessageTtlSeconds, 1, 86_400);
+        napcat.replayIntervalMs = Math.clamp(napcat.replayIntervalMs, 0, 60_000);
         napcat.debugTruncateLength = Math.max(50, napcat.debugTruncateLength);
         chatForward.maximumReplyingSummaryLength = Math.max(0, chatForward.maximumReplyingSummaryLength);
         chatForward.maximumForwardingSummaryLines = Math.max(0, chatForward.maximumForwardingSummaryLines);

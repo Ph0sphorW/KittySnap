@@ -14,7 +14,6 @@ KittySnap 是一个用于转发 QQ 群消息和游戏内消息的插件。
 6. 在游戏内运行 `/ks reload`
 - 确保你的机器人在你的监听群里
 
-
 ## 构建
 你需要 JDK 21 和良好的网络连接。  
 - 打开终端运行如下命令行:
@@ -36,7 +35,6 @@ git clone https://github.com/Ph0sphorW/KittySnap/
 查阅[许可证](./LICENSE)
 
 ## 待办事项
-[] 消息积压机制  
 [] standalone 和 client 模式，以及 typescript 版的中转服务端 (!?包装纸?!)  
 [] 更完善的 plugin.yml  
 [] 配置文件，语言文件部分修改  

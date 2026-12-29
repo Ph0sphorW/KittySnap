@@ -79,4 +79,28 @@ class ConfigurationManagerTest {
         assertEquals("segment:\n  file-text: '附件 %file_name%'\n", Files.readString(file));
         assertEquals("原始备份", Files.readString(backup));
     }
+
+    @Test
+    void clampsOfflineQueueSettingsAndKeepsDefaults() {
+        var defaults = new KittySnapConfig();
+        assertEquals(200, defaults.napcat.maxOfflineMessages);
+        assertEquals(300, defaults.napcat.offlineMessageTtlSeconds);
+        assertEquals(100, defaults.napcat.replayIntervalMs);
+
+        defaults.napcat.maxOfflineMessages = -1;
+        defaults.napcat.offlineMessageTtlSeconds = 0;
+        defaults.napcat.replayIntervalMs = -1;
+        defaults.validate();
+        assertEquals(0, defaults.napcat.maxOfflineMessages);
+        assertEquals(1, defaults.napcat.offlineMessageTtlSeconds);
+        assertEquals(0, defaults.napcat.replayIntervalMs);
+
+        defaults.napcat.maxOfflineMessages = Integer.MAX_VALUE;
+        defaults.napcat.offlineMessageTtlSeconds = Integer.MAX_VALUE;
+        defaults.napcat.replayIntervalMs = Integer.MAX_VALUE;
+        defaults.validate();
+        assertEquals(10_000, defaults.napcat.maxOfflineMessages);
+        assertEquals(86_400, defaults.napcat.offlineMessageTtlSeconds);
+        assertEquals(60_000, defaults.napcat.replayIntervalMs);
+    }
 }
